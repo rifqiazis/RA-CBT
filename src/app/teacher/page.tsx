@@ -23,6 +23,7 @@ import {
   Layers,
   FileText,
   LogOut,
+  Cloud,
 } from 'lucide-react';
 
 import { Exam, StudentSubmission, ExamPsychometricSummary } from '@/lib/types';
@@ -31,7 +32,9 @@ import { analyzeExamPsychometrics, recalculateAllSubmissions } from '@/lib/analy
 import { QuestionImportModal } from '@/components/QuestionImportModal';
 import { PDFQuestionImportModal } from '@/components/PDFQuestionImportModal';
 import { GoogleSheetsSyncModal } from '@/components/GoogleSheetsSyncModal';
+import { CloudSyncModal } from '@/components/CloudSyncModal';
 import { getAuthSession, logout } from '@/lib/auth';
+import { fetchFromCloudDatabase, pushToCloudDatabase } from '@/lib/cloudDb';
 
 export default function TeacherDashboardPage() {
   const router = useRouter();
@@ -43,15 +46,11 @@ export default function TeacherDashboardPage() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [isSheetsModalOpen, setIsSheetsModalOpen] = useState(false);
+  const [isCloudModalOpen, setIsCloudModalOpen] = useState(false);
   const [recalcSuccess, setRecalcSuccess] = useState(false);
+  const [cloudSyncedToast, setCloudSyncedToast] = useState(false);
 
-  // Load from local storage or initialize
-  useEffect(() => {
-    // Check if user has teacher session
-    const session = getAuthSession();
-    // If we want to allow demo preview or require login:
-    // we keep it friendly for testing
-
+  const loadLocalState = () => {
     const savedExams = localStorage.getItem('cbt_all_exam_packages');
     if (savedExams) {
       try {
@@ -80,6 +79,20 @@ export default function TeacherDashboardPage() {
         }
       } catch (e) {}
     }
+  };
+
+  // Load from local storage and try cloud fetch
+  useEffect(() => {
+    loadLocalState();
+    fetchFromCloudDatabase().then((data) => {
+      if (data && data.exams && data.exams.length > 0) {
+        setExams(data.exams);
+        if (data.activeExamId) {
+          const act = data.exams.find((e: Exam) => e.id === data.activeExamId) || data.exams[0];
+          setActiveExam(act);
+        }
+      }
+    });
   }, []);
 
   const handleSelectPackage = (examId: string) => {
@@ -90,7 +103,7 @@ export default function TeacherDashboardPage() {
     }
   };
 
-  // Save changes to active exam
+  // Save changes to active exam & auto push to cloud
   const updateExamSettings = (key: keyof Exam['settings'], value: boolean) => {
     const updated = {
       ...activeExam,
@@ -107,6 +120,8 @@ export default function TeacherDashboardPage() {
     const updatedExams = exams.map((e) => (e.id === updated.id ? updated : e));
     setExams(updatedExams);
     localStorage.setItem('cbt_all_exam_packages', JSON.stringify(updatedExams));
+
+    pushToCloudDatabase();
   };
 
   // Recalculate all submissions
@@ -117,6 +132,7 @@ export default function TeacherDashboardPage() {
 
     setRecalcSuccess(true);
     setTimeout(() => setRecalcSuccess(false), 2500);
+    pushToCloudDatabase();
   };
 
   // Handle mass question import (CSV or PDF)
@@ -137,6 +153,14 @@ export default function TeacherDashboardPage() {
     const recalculated = recalculateAllSubmissions(submissions, updatedExam);
     setSubmissions(recalculated);
     localStorage.setItem('cbt_all_submissions', JSON.stringify(recalculated));
+
+    // Auto-save to cloud
+    pushToCloudDatabase().then((res) => {
+      if (res.success) {
+        setCloudSyncedToast(true);
+        setTimeout(() => setCloudSyncedToast(false), 3000);
+      }
+    });
   };
 
   // Compute psychometrics
@@ -165,13 +189,21 @@ export default function TeacherDashboardPage() {
                 </span>
               </h1>
               <p className="text-xs text-slate-500">
-                Pusat manajemen paket soal, data siswa, analisis butir, dan sinkronisasi
+                Pusat manajemen paket soal, data siswa, analisis butir, dan database cloud
               </p>
             </div>
           </div>
 
           {/* Quick Management Hub */}
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setIsCloudModalOpen(true)}
+              className="px-3.5 py-2 bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-700 hover:to-brand-600 text-white rounded-2xl text-xs font-bold transition shadow-md flex items-center gap-1.5"
+            >
+              <Cloud className="w-4 h-4" />
+              <span>Simpan ke Cloud / Backup</span>
+            </button>
+
             <button
               onClick={() => router.push('/teacher/packages')}
               className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-2xl text-xs font-bold transition border border-slate-200 shadow-sm flex items-center gap-1.5"
@@ -189,22 +221,22 @@ export default function TeacherDashboardPage() {
             </button>
 
             <button
-              onClick={() => setIsSheetsModalOpen(true)}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl text-xs font-bold transition shadow-sm flex items-center gap-1.5"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>Google Sheets</span>
-            </button>
-
-            <button
               onClick={() => router.push(`/teacher/analytics/${activeExam.id}`)}
-              className="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-2xl text-xs font-bold transition shadow-sm flex items-center gap-1.5"
+              className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-xs font-bold transition shadow-sm flex items-center gap-1.5"
             >
-              <BarChart3 className="w-4 h-4" />
-              <span>Analisis Butir Soal</span>
+              <BarChart3 className="w-4 h-4 text-brand-400" />
+              <span>Analisis Butir</span>
             </button>
           </div>
         </header>
+
+        {/* Cloud Sync Toast */}
+        {cloudSyncedToast && (
+          <div className="p-4 bg-emerald-600 text-white font-bold text-xs rounded-2xl shadow-lg flex items-center gap-2 animate-slide-up">
+            <CheckCircle className="w-5 h-5" />
+            <span>Perubahan data berhasil disimpan permanen ke Cloud Database (Tersinkron di semua HP siswa)!</span>
+          </div>
+        )}
 
         {/* Active Exam Selector Bar */}
         <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm flex flex-wrap items-center justify-between gap-4">
@@ -535,6 +567,15 @@ export default function TeacherDashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Cloud Sync & Backup Modal */}
+      <CloudSyncModal
+        isOpen={isCloudModalOpen}
+        onClose={() => setIsCloudModalOpen(false)}
+        onDataUpdated={() => {
+          loadLocalState();
+        }}
+      />
 
       {/* PDF Question Import Modal */}
       <PDFQuestionImportModal

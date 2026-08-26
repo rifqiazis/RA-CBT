@@ -15,10 +15,12 @@ import {
   AlertCircle,
   TrendingUp,
   Layers,
+  RefreshCw,
 } from 'lucide-react';
 import { Exam, StudentUser, StudentSubmission } from '@/lib/types';
 import { INITIAL_EXAMS, INITIAL_SUBMISSIONS } from '@/lib/store';
 import { getAuthSession, logout } from '@/lib/auth';
+import { fetchFromCloudDatabase } from '@/lib/cloudDb';
 
 export default function StudentExamSelectionPage() {
   const router = useRouter();
@@ -28,9 +30,30 @@ export default function StudentExamSelectionPage() {
   const [selectedExamId, setSelectedExamId] = useState<string>(INITIAL_EXAMS[0].id);
   const [enteredToken, setEnteredToken] = useState<string>('');
   const [tokenError, setTokenError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Submissions history for this student
   const [mySubmissions, setMySubmissions] = useState<StudentSubmission[]>([]);
+
+  const loadData = async () => {
+    // Try to pull fresh state from Cloud Database first
+    const cloudData = await fetchFromCloudDatabase();
+    if (cloudData && cloudData.exams && cloudData.exams.length > 0) {
+      setExams(cloudData.exams);
+      setSelectedExamId(cloudData.exams[0].id);
+    } else {
+      const savedExams = localStorage.getItem('cbt_all_exam_packages');
+      if (savedExams) {
+        try {
+          const parsed: Exam[] = JSON.parse(savedExams);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setExams(parsed);
+            setSelectedExamId(parsed[0].id);
+          }
+        } catch (e) {}
+      }
+    }
+  };
 
   useEffect(() => {
     // Check if student is authenticated
@@ -43,17 +66,7 @@ export default function StudentExamSelectionPage() {
     const currentStudent = session.user as StudentUser;
     setStudent(currentStudent);
 
-    // Load available packages
-    const savedExams = localStorage.getItem('cbt_all_exam_packages');
-    if (savedExams) {
-      try {
-        const parsed: Exam[] = JSON.parse(savedExams);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setExams(parsed);
-          setSelectedExamId(parsed[0].id);
-        }
-      } catch (e) {}
-    }
+    loadData();
 
     // Load submissions for this student
     const savedSubs = localStorage.getItem('cbt_all_submissions');
@@ -70,6 +83,12 @@ export default function StudentExamSelectionPage() {
     );
     setMySubmissions(userSubs.length > 0 ? userSubs : [INITIAL_SUBMISSIONS[0]]);
   }, [router]);
+
+  const handleManualRefresh = async () => {
+    setIsRefreshing(true);
+    await loadData();
+    setTimeout(() => setIsRefreshing(false), 500);
+  };
 
   const activeExam = exams.find((e) => e.id === selectedExamId) || exams[0];
 
@@ -145,13 +164,25 @@ export default function StudentExamSelectionPage() {
             </div>
           </div>
 
-          <button
-            onClick={handleLogout}
-            className="px-4 py-2 bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 rounded-2xl text-xs font-bold transition border border-slate-200 flex items-center gap-1.5"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Keluar Akun</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleManualRefresh}
+              disabled={isRefreshing}
+              className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl text-xs font-bold transition flex items-center gap-1.5"
+              title="Perbarui Paket Soal Terbaru dari Guru"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-brand-600' : ''}`} />
+              <span className="hidden sm:inline">Segarkan Data</span>
+            </button>
+
+            <button
+              onClick={handleLogout}
+              className="px-4 py-2 bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 rounded-2xl text-xs font-bold transition border border-slate-200 flex items-center gap-1.5"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Keluar Akun</span>
+            </button>
+          </div>
         </header>
 
         {/* Main Content: Exam Selection Card */}
