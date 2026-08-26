@@ -157,11 +157,18 @@ export default function StudentSmartReportPage() {
         {/* Top Header Navigation */}
         <div className="flex items-center justify-between">
           <button
-            onClick={() => router.push('/')}
+            onClick={() => {
+              const session = typeof window !== 'undefined' ? localStorage.getItem('cbt_auth_session') : null;
+              if (session && session.includes('"role":"guru"')) {
+                router.push('/teacher');
+              } else {
+                router.push('/student');
+              }
+            }}
             className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-2xl text-xs font-bold border border-slate-200 shadow-sm flex items-center gap-1.5 transition"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Beranda</span>
+            <span>Kembali ke Menu Utama</span>
           </button>
 
           <div className="flex items-center gap-2">
