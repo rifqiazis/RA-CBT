@@ -13,7 +13,8 @@ import {
   AlertCircle,
   BookOpen,
 } from 'lucide-react';
-import { loginStudent, loginTeacher, getAuthSession } from '@/lib/auth';
+import { loginStudentAsync, loginTeacher, getAuthSession } from '@/lib/auth';
+import { fetchFromCloudDatabase } from '@/lib/cloudDb';
 
 export default function LandingLoginPage() {
   const router = useRouter();
@@ -31,25 +32,30 @@ export default function LandingLoginPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // If already logged in, automatically redirect
+  // If already logged in, automatically redirect, and pre-fetch cloud database in background
   useEffect(() => {
     const session = getAuthSession();
     if (session) {
       if (session.user.role === 'murid') {
         router.push('/student');
+        return;
       } else if (session.user.role === 'guru' || session.user.role === 'admin') {
         router.push('/teacher');
+        return;
       }
     }
+
+    // Auto-sync fresh student roster from Cloud DB on any device opening the website
+    fetchFromCloudDatabase().catch(() => {});
   }, [router]);
 
-  const handleStudentSubmit = (e: React.FormEvent) => {
+  const handleStudentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
     setLoading(true);
 
-    const result = loginStudent(nisn, pin);
+    const result = await loginStudentAsync(nisn, pin);
     if (result.success) {
       setSuccessMsg(result.message);
       setTimeout(() => {

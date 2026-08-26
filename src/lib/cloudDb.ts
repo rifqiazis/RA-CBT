@@ -13,21 +13,20 @@ export interface CloudDatabasePayload {
 
 /**
  * Fetch latest database state from Cloud (via Server-Side Proxy to prevent CORS errors)
+ * Works across ALL student and teacher devices automatically.
  */
 export async function fetchFromCloudDatabase(): Promise<CloudDatabasePayload | null> {
   const targetUrl = typeof window !== 'undefined'
     ? localStorage.getItem('cbt_cloud_db_url') || CLOUD_SYNC_URL
     : CLOUD_SYNC_URL;
 
-  if (!targetUrl) return null;
-
   try {
-    // 1. Primary: Use Next.js Server-Side Proxy Route (Immune to CORS)
+    // 1. Primary: Use Next.js Server-Side Proxy Route (Always query server)
     const proxyRes = await fetch('/api/sync/cloud', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        webhookUrl: targetUrl,
+        webhookUrl: targetUrl || undefined,
         action: 'fetch',
       }),
       cache: 'no-store',
@@ -45,6 +44,9 @@ export async function fetchFromCloudDatabase(): Promise<CloudDatabasePayload | n
             const active = data.exams.find((e: Exam) => e.id === data.activeExamId) || data.exams[0];
             localStorage.setItem('cbt_active_exam', JSON.stringify(active));
           }
+          if (proxyResult.configuredUrl) {
+            localStorage.setItem('cbt_cloud_db_url', proxyResult.configuredUrl);
+          }
         }
         return data;
       }
@@ -53,26 +55,28 @@ export async function fetchFromCloudDatabase(): Promise<CloudDatabasePayload | n
     console.warn('Cloud DB proxy fetch error, attempting direct fallback...', err);
   }
 
-  // 2. Secondary Direct Fallback
-  try {
-    const directRes = await fetch(targetUrl, {
-      method: 'GET',
-      headers: { 'Accept': 'application/json' },
-      cache: 'no-store',
-    });
-    if (directRes.ok) {
-      const data = await directRes.json();
-      if (data && data.exams) {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('cbt_all_exam_packages', JSON.stringify(data.exams));
-          if (data.students) localStorage.setItem('cbt_master_students', JSON.stringify(data.students));
-          if (data.submissions) localStorage.setItem('cbt_all_submissions', JSON.stringify(data.submissions));
+  // 2. Secondary Direct Fallback (if targetUrl is available locally)
+  if (targetUrl) {
+    try {
+      const directRes = await fetch(targetUrl, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+        cache: 'no-store',
+      });
+      if (directRes.ok) {
+        const data = await directRes.json();
+        if (data && data.exams) {
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('cbt_all_exam_packages', JSON.stringify(data.exams));
+            if (data.students) localStorage.setItem('cbt_master_students', JSON.stringify(data.students));
+            if (data.submissions) localStorage.setItem('cbt_all_submissions', JSON.stringify(data.submissions));
+          }
+          return data;
         }
-        return data;
       }
+    } catch (directErr) {
+      console.warn('Cloud DB direct fetch fallback failed:', directErr);
     }
-  } catch (directErr) {
-    console.warn('Cloud DB direct fetch fallback failed:', directErr);
   }
 
   return null;
@@ -88,13 +92,12 @@ export async function recordStudentSubmissionToCloud(
     (typeof window !== 'undefined' ? localStorage.getItem('cbt_cloud_db_url') : '') ||
     CLOUD_SYNC_URL;
 
-  // Even if targetUrl is not set in local storage, try default env or server proxy
   try {
     const proxyRes = await fetch('/api/sync/cloud', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        webhookUrl: targetUrl,
+        webhookUrl: targetUrl || undefined,
         action: 'append_submission',
         submission,
       }),
@@ -127,13 +130,6 @@ export async function pushToCloudDatabase(
     customUrl ||
     (typeof window !== 'undefined' ? localStorage.getItem('cbt_cloud_db_url') : '') ||
     CLOUD_SYNC_URL;
-
-  if (!targetUrl) {
-    return {
-      success: false,
-      message: 'URL Cloud Database belum dikonfigurasi. Silakan masukkan Google Apps Script Web App URL di menu Sinkronisasi Cloud.',
-    };
-  }
 
   try {
     let exams: Exam[] = INITIAL_EXAMS;
@@ -168,7 +164,7 @@ export async function pushToCloudDatabase(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        webhookUrl: targetUrl,
+        webhookUrl: targetUrl || undefined,
         action: 'push',
         payload,
       }),
@@ -177,6 +173,9 @@ export async function pushToCloudDatabase(
     const proxyResult = await proxyRes.json().catch(() => null);
 
     if (proxyRes.ok && proxyResult?.success) {
+      if (typeof window !== 'undefined' && proxyResult.configuredUrl) {
+        localStorage.setItem('cbt_cloud_db_url', proxyResult.configuredUrl);
+      }
       return {
         success: true,
         message: proxyResult.message || 'Semua data paket soal, siswa, dan nilai berhasil disimpan ke Google Cloud Database!',
@@ -185,21 +184,25 @@ export async function pushToCloudDatabase(
       throw new Error(proxyResult.error);
     }
 
-    // 2. Direct Fallback if proxy returned non-200
-    const directRes = await fetch(targetUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload),
-    });
+    // 2. Direct Fallback if targetUrl provided and proxy returned non-200
+    if (targetUrl) {
+      const directRes = await fetch(targetUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload),
+      });
 
-    if (!directRes.ok) {
-      throw new Error(`HTTP ${directRes.status}: ${directRes.statusText}`);
+      if (!directRes.ok) {
+        throw new Error(`HTTP ${directRes.status}: ${directRes.statusText}`);
+      }
+
+      return {
+        success: true,
+        message: 'Semua paket soal, data siswa, dan nilai berhasil disimpan permanen ke Google Cloud Database!',
+      };
     }
 
-    return {
-      success: true,
-      message: 'Semua paket soal, data siswa, dan nilai berhasil disimpan permanen ke Google Cloud Database!',
-    };
+    throw new Error('URL Cloud Database belum dikonfigurasi.');
   } catch (err: any) {
     return {
       success: false,

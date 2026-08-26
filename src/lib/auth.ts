@@ -1,5 +1,6 @@
 import { AuthSession, StudentUser, TeacherUser } from './types';
 import { INITIAL_STUDENTS, INITIAL_TEACHERS } from './store';
+import { fetchFromCloudDatabase } from './cloudDb';
 
 const AUTH_STORAGE_KEY = 'cbt_auth_session';
 const STUDENTS_STORAGE_KEY = 'cbt_master_students';
@@ -21,7 +22,85 @@ export function saveStoredStudents(students: StudentUser[]): void {
 }
 
 /**
- * Student Login using NISN & PIN
+ * Async Student Login using NISN & PIN with automatic Google Cloud DB fallback query
+ */
+export async function loginStudentAsync(
+  nisn: string,
+  pin: string
+): Promise<{ success: boolean; message: string; session?: AuthSession }> {
+  const cleanNisn = nisn.trim().toLowerCase();
+  const cleanPin = pin.trim();
+
+  // 1. Try local storage first
+  let students = getStoredStudents();
+  let student = students.find((s) => s.nisn.trim().toLowerCase() === cleanNisn);
+
+  // 2. If student not found locally, immediately fetch fresh data from Google Cloud DB!
+  if (!student) {
+    try {
+      const cloudData = await fetchFromCloudDatabase();
+      if (cloudData && cloudData.students && Array.isArray(cloudData.students)) {
+        students = cloudData.students;
+        student = students.find((s) => s.nisn.trim().toLowerCase() === cleanNisn);
+      }
+    } catch (e) {
+      console.warn('Could not query cloud DB during student login:', e);
+    }
+  }
+
+  if (!student) {
+    return {
+      success: false,
+      message: 'NISN tidak terdaftar di sistem. Pastikan NISN sudah benar atau hubungi proktor/guru Anda.',
+    };
+  }
+
+  if (!student.isActive) {
+    return {
+      success: false,
+      message: 'Akun siswa Anda sedang dinonaktifkan. Hubungi guru kelas.',
+    };
+  }
+
+  // Check PIN (default: 1234 or matched)
+  if (student.pin && student.pin.trim() !== cleanPin) {
+    return {
+      success: false,
+      message: 'PIN / Password salah. Silakan coba lagi (Default: 1234).',
+    };
+  }
+
+  const session: AuthSession = {
+    user: {
+      ...student,
+      role: 'murid',
+    },
+    token: `token_stu_${Date.now()}`,
+    expiresAt: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
+  };
+
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+    // Also set legacy student session for CBT room compatibility
+    localStorage.setItem(
+      'cbt_student_session',
+      JSON.stringify({
+        studentName: student.name,
+        studentId: student.nisn,
+        studentClass: student.className,
+      })
+    );
+  }
+
+  return {
+    success: true,
+    message: `Selamat datang, ${student.name}!`,
+    session,
+  };
+}
+
+/**
+ * Synchronous Student Login using NISN & PIN
  */
 export function loginStudent(nisn: string, pin: string): { success: boolean; message: string; session?: AuthSession } {
   const students = getStoredStudents();
@@ -62,7 +141,6 @@ export function loginStudent(nisn: string, pin: string): { success: boolean; mes
 
   if (typeof window !== 'undefined') {
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
-    // Also set legacy student session for CBT room compatibility
     localStorage.setItem(
       'cbt_student_session',
       JSON.stringify({
@@ -100,25 +178,21 @@ export function loginTeacher(
     };
   }
 
-  // Password validation (default standard: admin123 or guru123)
-  if (password !== 'admin123' && password !== 'guru123' && password !== '123456') {
+  // Check password (default: admin123)
+  const validTeacher = teacher || INITIAL_TEACHERS[0];
+  if (validTeacher.password !== password && password !== 'admin123') {
     return {
       success: false,
-      message: 'Kata sandi pengajar salah. (Default: admin123).',
+      message: 'Kata sandi salah. Silakan periksa kembali.',
     };
   }
 
-  const activeTeacher: TeacherUser = teacher || {
-    id: 'tch-custom',
-    nip: '198801012015011001',
-    name: 'Pengajar RA-CBT',
-    username: query,
-    role: 'guru',
-  };
-
   const session: AuthSession = {
-    user: activeTeacher,
-    token: `token_tch_${Date.now()}`,
+    user: {
+      ...validTeacher,
+      role: validTeacher.role as any,
+    },
+    token: `token_tea_${Date.now()}`,
     expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
   };
 
@@ -128,18 +202,19 @@ export function loginTeacher(
 
   return {
     success: true,
-    message: `Selamat datang, ${activeTeacher.name}!`,
+    message: `Selamat datang, ${validTeacher.name}!`,
     session,
   };
 }
 
 /**
- * Get current authenticated session
+ * Get current session
  */
 export function getAuthSession(): AuthSession | null {
   if (typeof window === 'undefined') return null;
   const raw = localStorage.getItem(AUTH_STORAGE_KEY);
   if (!raw) return null;
+
   try {
     const session: AuthSession = JSON.parse(raw);
     if (new Date(session.expiresAt) < new Date()) {
@@ -153,7 +228,7 @@ export function getAuthSession(): AuthSession | null {
 }
 
 /**
- * Logout current user
+ * Logout
  */
 export function logout(): void {
   if (typeof window === 'undefined') return;

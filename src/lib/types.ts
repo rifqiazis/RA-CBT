@@ -63,6 +63,7 @@ export interface TeacherUser {
   nip: string;
   name: string;
   username: string;
+  password?: string;
   role: 'admin' | 'guru';
 }
 
