@@ -9,30 +9,27 @@ import {
   ArrowRight,
   Sparkles,
   Lock,
-  UserCheck,
   CheckCircle,
   AlertCircle,
   BookOpen,
 } from 'lucide-react';
-import { loginStudent, loginTeacher, getStoredStudents, getAuthSession } from '@/lib/auth';
+import { loginStudent, loginTeacher, getAuthSession } from '@/lib/auth';
 
 export default function LandingLoginPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<'murid' | 'guru'>('murid');
 
-  // Student Login Fields
-  const [nisn, setNisn] = useState('0081234001');
-  const [pin, setPin] = useState('1234');
+  // Student Login Fields (Strict - No prefill)
+  const [nisn, setNisn] = useState('');
+  const [pin, setPin] = useState('');
 
-  // Teacher Login Fields
-  const [usernameOrNip, setUsernameOrNip] = useState('guru');
-  const [password, setPassword] = useState('admin123');
+  // Teacher Login Fields (Strict - No prefill)
+  const [usernameOrNip, setUsernameOrNip] = useState('');
+  const [password, setPassword] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-
-  const registeredStudents = getStoredStudents();
 
   // If already logged in, automatically redirect
   useEffect(() => {
@@ -82,11 +79,6 @@ export default function LandingLoginPage() {
     }
   };
 
-  const handleQuickSelect = (selectedNisn: string) => {
-    setNisn(selectedNisn);
-    setPin('1234');
-  };
-
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col justify-between p-4 sm:p-6 md:p-10">
       {/* Header */}
@@ -123,7 +115,7 @@ export default function LandingLoginPage() {
               Selamat Datang di RA-CBT
             </h2>
             <p className="text-xs text-slate-500">
-              Silakan pilih portal akun Anda untuk melanjutkan ke menu ujian
+              Silakan masukkan akun resmi Anda untuk memulai sesi ujian
             </p>
           </div>
 
@@ -134,6 +126,7 @@ export default function LandingLoginPage() {
               onClick={() => {
                 setActiveTab('murid');
                 setErrorMsg(null);
+                setSuccessMsg(null);
               }}
               className={`py-3 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 ${
                 activeTab === 'murid'
@@ -150,6 +143,7 @@ export default function LandingLoginPage() {
               onClick={() => {
                 setActiveTab('guru');
                 setErrorMsg(null);
+                setSuccessMsg(null);
               }}
               className={`py-3 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 ${
                 activeTab === 'guru'
@@ -174,14 +168,14 @@ export default function LandingLoginPage() {
                   required
                   value={nisn}
                   onChange={(e) => setNisn(e.target.value)}
-                  placeholder="Contoh: 0081234001"
+                  placeholder="Masukkan 10 digit NISN Anda"
                   className="w-full text-sm font-medium px-4 py-3 bg-slate-50 border border-slate-300 rounded-2xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  PIN Login (Default: 1234)
+                  PIN Login Siswa
                 </label>
                 <input
                   type="password"
@@ -191,30 +185,6 @@ export default function LandingLoginPage() {
                   placeholder="••••"
                   className="w-full text-sm font-mono tracking-widest px-4 py-3 bg-slate-50 border border-slate-300 rounded-2xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
                 />
-              </div>
-
-              {/* Quick Account Selector for Demo */}
-              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 mb-1.5">
-                  <UserCheck className="w-3.5 h-3.5 text-brand-600" />
-                  <span>Pilih Akun Siswa (Uji Coba Cepat):</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {registeredStudents.slice(0, 4).map((stu) => (
-                    <button
-                      key={stu.id}
-                      type="button"
-                      onClick={() => handleQuickSelect(stu.nisn)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
-                        nisn === stu.nisn
-                          ? 'bg-brand-600 text-white border-brand-700'
-                          : 'bg-white text-slate-700 hover:bg-slate-100 border-slate-300'
-                      }`}
-                    >
-                      {stu.name.split(' ')[0]} ({stu.className})
-                    </button>
-                  ))}
-                </div>
               </div>
 
               {errorMsg && (
@@ -236,7 +206,7 @@ export default function LandingLoginPage() {
                 disabled={loading}
                 className="w-full py-4 bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-700 hover:to-brand-600 disabled:opacity-50 text-white font-bold rounded-2xl text-xs transition shadow-lg shadow-brand-500/25 flex items-center justify-center gap-2 group"
               >
-                <span>{loading ? 'Memverifikasi...' : 'Masuk ke Pilihan Soal'}</span>
+                <span>{loading ? 'Memverifikasi...' : 'Masuk ke Ruang Ujian'}</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </button>
             </form>
@@ -254,14 +224,14 @@ export default function LandingLoginPage() {
                   required
                   value={usernameOrNip}
                   onChange={(e) => setUsernameOrNip(e.target.value)}
-                  placeholder="Contoh: guru atau admin"
+                  placeholder="Masukkan Username atau NIP Guru"
                   className="w-full text-sm font-medium px-4 py-3 bg-slate-50 border border-slate-300 rounded-2xl focus:ring-2 focus:ring-rose-500 focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Kata Sandi (Default: admin123)
+                  Kata Sandi
                 </label>
                 <input
                   type="password"
@@ -271,12 +241,6 @@ export default function LandingLoginPage() {
                   placeholder="••••••••"
                   className="w-full text-sm font-medium px-4 py-3 bg-slate-50 border border-slate-300 rounded-2xl focus:ring-2 focus:ring-rose-500 focus:outline-none"
                 />
-              </div>
-
-              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-[11px] text-slate-600 space-y-1">
-                <p className="font-bold text-slate-700">Akun Pengajar Demo:</p>
-                <p>• Username: <code className="bg-slate-200 px-1.5 py-0.5 rounded font-mono">guru</code> (Password: <code className="bg-slate-200 px-1.5 py-0.5 rounded font-mono">admin123</code>)</p>
-                <p>• Username: <code className="bg-slate-200 px-1.5 py-0.5 rounded font-mono">admin</code> (Password: <code className="bg-slate-200 px-1.5 py-0.5 rounded font-mono">admin123</code>)</p>
               </div>
 
               {errorMsg && (

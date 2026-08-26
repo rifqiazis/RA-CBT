@@ -13,12 +13,11 @@ import {
   CheckCircle2,
   FileText,
   AlertCircle,
-  TrendingUp,
-  Layers,
+  ShieldCheck,
   RefreshCw,
 } from 'lucide-react';
-import { Exam, StudentUser, StudentSubmission } from '@/lib/types';
-import { INITIAL_EXAMS, INITIAL_SUBMISSIONS } from '@/lib/store';
+import { Exam, StudentUser } from '@/lib/types';
+import { INITIAL_EXAMS } from '@/lib/store';
 import { getAuthSession, logout } from '@/lib/auth';
 import { fetchFromCloudDatabase } from '@/lib/cloudDb';
 
@@ -31,9 +30,6 @@ export default function StudentExamSelectionPage() {
   const [enteredToken, setEnteredToken] = useState<string>('');
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
-
-  // Submissions history for this student
-  const [mySubmissions, setMySubmissions] = useState<StudentSubmission[]>([]);
 
   const loadData = async () => {
     // Try to pull fresh state from Cloud Database first
@@ -65,23 +61,7 @@ export default function StudentExamSelectionPage() {
 
     const currentStudent = session.user as StudentUser;
     setStudent(currentStudent);
-
     loadData();
-
-    // Load submissions for this student
-    const savedSubs = localStorage.getItem('cbt_all_submissions');
-    let allSubs: StudentSubmission[] = INITIAL_SUBMISSIONS;
-    if (savedSubs) {
-      try {
-        const parsed = JSON.parse(savedSubs);
-        if (Array.isArray(parsed)) allSubs = parsed;
-      } catch (e) {}
-    }
-
-    const userSubs = allSubs.filter(
-      (s) => s.studentId === currentStudent.nisn || s.studentName === currentStudent.name
-    );
-    setMySubmissions(userSubs.length > 0 ? userSubs : [INITIAL_SUBMISSIONS[0]]);
   }, [router]);
 
   const handleManualRefresh = async () => {
@@ -299,68 +279,46 @@ export default function StudentExamSelectionPage() {
             </form>
           </div>
 
-          {/* Right 5 Cols: Exam Instructions & Past Smart Reports */}
+          {/* Right 5 Cols: Exam Instructions & Security Pledge */}
           <div className="lg:col-span-5 space-y-4">
             {/* Rules & Lockdown Info */}
-            <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-md space-y-3">
-              <h4 className="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                <Award className="w-4 h-4 text-amber-500" />
-                Petunjuk Pengerjaan Ujian
-              </h4>
-              <ul className="text-xs text-slate-600 space-y-2 leading-relaxed">
-                <li className="flex items-start gap-2">
-                  <span className="w-4 h-4 rounded-full bg-brand-100 text-brand-700 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">1</span>
-                  <span>Ujian akan berlangsung dalam mode <b>Layar Penuh (Fullscreen)</b>.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="w-4 h-4 rounded-full bg-brand-100 text-brand-700 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">2</span>
-                  <span>Dilarang berpindah tab atau membuka aplikasi lain selama ujian.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="w-4 h-4 rounded-full bg-brand-100 text-brand-700 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">3</span>
-                  <span>Setiap jawaban tersimpan otomatis seketika saat dipilih.</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Past Smart Reports History */}
-            <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-md space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <h4 className="font-bold text-slate-800 text-xs uppercase tracking-wider">
-                  Riwayat & Rapor Pintar Saya
-                </h4>
-                <span className="text-[10px] font-bold text-slate-400">
-                  {mySubmissions.length} Riwayat
-                </span>
+            <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-md space-y-4">
+              <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+                <div className="p-2 bg-amber-100 text-amber-800 rounded-xl">
+                  <Award className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-extrabold text-slate-800 text-sm">
+                    Petunjuk Pengerjaan Ujian
+                  </h4>
+                  <p className="text-[11px] text-slate-500">Tata tertib selama asesmen berlangsung</p>
+                </div>
               </div>
 
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                {mySubmissions.map((sub) => (
-                  <div
-                    key={sub.id}
-                    className="p-3 bg-slate-50 hover:bg-slate-100/80 rounded-2xl border border-slate-200/80 text-xs flex items-center justify-between gap-2 transition"
-                  >
-                    <div>
-                      <p className="font-bold text-slate-800">
-                        Skor: <span className="text-brand-600 font-black">{sub.scorePercentage}/100</span>
-                      </p>
-                      <p className="text-[10px] text-slate-400">
-                        {new Date(sub.submittedAt).toLocaleDateString('id-ID', {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                        })}
-                      </p>
-                    </div>
+              <ul className="text-xs text-slate-600 space-y-3 leading-relaxed">
+                <li className="flex items-start gap-2.5 p-2.5 bg-slate-50 rounded-xl border border-slate-100">
+                  <span className="w-5 h-5 rounded-full bg-brand-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
+                  <span>Ujian wajib dikerjakan dalam mode <b>Layar Penuh (Fullscreen)</b>.</span>
+                </li>
+                <li className="flex items-start gap-2.5 p-2.5 bg-slate-50 rounded-xl border border-slate-100">
+                  <span className="w-5 h-5 rounded-full bg-brand-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
+                  <span>Sistem mendeteksi <b>perpindahan tab</b> dan mencatatnya sebagai pelanggaran.</span>
+                </li>
+                <li className="flex items-start gap-2.5 p-2.5 bg-slate-50 rounded-xl border border-slate-100">
+                  <span className="w-5 h-5 rounded-full bg-brand-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
+                  <span>Setiap jawaban tersimpan <b>otomatis</b> seketika saat diklik.</span>
+                </li>
+              </ul>
 
-                    <button
-                      onClick={() => router.push(`/report/${sub.id}`)}
-                      className="px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-xl text-[11px] transition shadow-sm"
-                    >
-                      Buka Rapor
-                    </button>
-                  </div>
-                ))}
+              {/* Integrity Pledge */}
+              <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 flex items-start gap-3">
+                <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="text-xs text-emerald-950">
+                  <p className="font-bold">Pakta Integritas Kejujuran</p>
+                  <p className="text-emerald-800 mt-0.5 leading-relaxed">
+                    Kerjakan secara mandiri dan jujur untuk hasil asesmen yang berkah dan optimal.
+                  </p>
+                </div>
               </div>
             </div>
           </div>

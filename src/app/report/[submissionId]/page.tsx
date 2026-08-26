@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   Award,
@@ -19,12 +19,11 @@ import {
   Download,
 } from 'lucide-react';
 
-import { Exam, StudentSubmission, StudentHistoryRecord } from '@/lib/types';
-import { INITIAL_EXAMS, INITIAL_SUBMISSIONS, STUDENT_HISTORY } from '@/lib/store';
+import { Exam, StudentSubmission } from '@/lib/types';
+import { INITIAL_EXAMS, INITIAL_SUBMISSIONS } from '@/lib/store';
 import { generateStudentMotivation } from '@/lib/motivation';
 import { KaTeXRenderer } from '@/components/KaTeXRenderer';
 import { TopicBreakdown } from '@/components/TopicBreakdown';
-import { ProgressChart } from '@/components/ProgressChart';
 
 export default function StudentSmartReportPage() {
   const params = useParams();
@@ -68,48 +67,12 @@ export default function StudentSmartReportPage() {
     }
   }, [submissionId]);
 
-  const historyData: StudentHistoryRecord[] = useMemo(() => {
-    if (!submission) return [];
-    const studentId = submission.studentId;
-    const baseHistory = STUDENT_HISTORY[studentId] || [
-      {
-        examId: 'ex-prev-01',
-        examTitle: 'Kuis Diagnostik Bab 1',
-        date: '2026-08-10',
-        scorePercentage: Math.max(30, submission.scorePercentage - 15),
-        passingScore: 75,
-      },
-      {
-        examId: 'ex-prev-02',
-        examTitle: 'Ulangan Harian Bab 2',
-        date: '2026-08-18',
-        scorePercentage: Math.max(40, submission.scorePercentage - 5),
-        passingScore: 75,
-      },
-    ];
-
-    // Append current exam if not already present
-    if (!baseHistory.some((h) => h.examId === exam.id)) {
-      return [
-        ...baseHistory,
-        {
-          examId: exam.id,
-          examTitle: exam.title,
-          date: '2026-08-26',
-          scorePercentage: submission.scorePercentage,
-          passingScore: exam.passingScore,
-        },
-      ];
-    }
-    return baseHistory;
-  }, [submission, exam]);
-
   if (!submission) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="bg-white p-8 rounded-3xl shadow-xl text-center">
           <div className="animate-spin w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full mx-auto mb-3" />
-          <p className="font-bold text-slate-700">Memuat Rapor Pintar...</p>
+          <p className="font-bold text-slate-700">Memuat Hasil Penilaian...</p>
         </div>
       </div>
     );
@@ -131,10 +94,17 @@ export default function StudentSmartReportPage() {
           </p>
           <div className="pt-2">
             <button
-              onClick={() => router.push('/')}
+              onClick={() => {
+                const session = typeof window !== 'undefined' ? localStorage.getItem('cbt_auth_session') : null;
+                if (session && session.includes('"role":"guru"')) {
+                  router.push('/teacher');
+                } else {
+                  router.push('/student');
+                }
+              }}
               className="px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-xs font-bold transition"
             >
-              Kembali ke Beranda
+              Kembali ke Menu Utama
             </button>
           </div>
         </div>
@@ -168,13 +138,13 @@ export default function StudentSmartReportPage() {
             className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-2xl text-xs font-bold border border-slate-200 shadow-sm flex items-center gap-1.5 transition"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Menu Utama</span>
+            <span>Selesai & Keluar</span>
           </button>
 
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold px-3 py-1.5 bg-emerald-100 text-emerald-800 rounded-full border border-emerald-200 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
-              Rapor Pintar RA-CBT
+              Hasil Penilaian Asesmen RA-CBT
             </span>
           </div>
         </div>
@@ -193,7 +163,7 @@ export default function StudentSmartReportPage() {
                 {submission.studentName}
               </h2>
               <p className="text-xs sm:text-sm text-slate-300">
-                {submission.studentId} • {submission.studentClass} • Dikumpulkan:{' '}
+                {submission.studentId} • {submission.studentClass} • Selesai:{' '}
                 {new Date(submission.submittedAt).toLocaleTimeString('id-ID', {
                   hour: '2-digit',
                   minute: '2-digit',
@@ -276,7 +246,7 @@ export default function StudentSmartReportPage() {
           </div>
         </div>
 
-        {/* Tabs: Topic Breakdown & Progress vs Detailed Discussion */}
+        {/* Tabs: Topic Breakdown vs Detailed Discussion */}
         <div className="flex items-center gap-3 border-b border-slate-200 pb-2">
           <button
             onClick={() => setActiveTab('ringkasan')}
@@ -287,7 +257,7 @@ export default function StudentSmartReportPage() {
             }`}
           >
             <Award className="w-4 h-4" />
-            <span>Pemecahan Topik & Tren Kemajuan</span>
+            <span>Penguasaan Materi (Topic Breakdown)</span>
           </button>
 
           <button
@@ -303,39 +273,19 @@ export default function StudentSmartReportPage() {
           </button>
         </div>
 
-        {/* Tab 1: Topic Breakdown & Progress Tracker */}
+        {/* Tab 1: Topic Breakdown (Focused Full Width View) */}
         {activeTab === 'ringkasan' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left: Topic Breakdown */}
-            <div className="lg:col-span-6 bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-md space-y-4">
-              <div>
-                <h4 className="font-bold text-slate-800 text-sm">
-                  Penguasaan Berdasarkan Materi (Topic Breakdown)
-                </h4>
-                <p className="text-xs text-slate-500">
-                  Dikelompokkan menurut capaian kompetensi dasar
-                </p>
-              </div>
-
-              <TopicBreakdown topicScores={submission.topicScores} />
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-md space-y-4">
+            <div>
+              <h4 className="font-bold text-slate-800 text-base">
+                Capaian Kompetensi Berdasarkan Materi (Topic Breakdown)
+              </h4>
+              <p className="text-xs text-slate-500">
+                Rincian persentase penguasaan Anda pada masing-masing topik soal yang diujikan
+              </p>
             </div>
 
-            {/* Right: Learning Progress Tracker */}
-            <div className="lg:col-span-6 bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-md space-y-4">
-              <div>
-                <h4 className="font-bold text-slate-800 text-sm">
-                  Riwayat & Tren Perkembangan Belajar
-                </h4>
-                <p className="text-xs text-slate-500">
-                  Membandingkan nilai ujian saat ini dengan asesmen sebelumnya
-                </p>
-              </div>
-
-              <ProgressChart
-                history={historyData}
-                currentScore={submission.scorePercentage}
-              />
-            </div>
+            <TopicBreakdown topicScores={submission.topicScores} />
           </div>
         )}
 
