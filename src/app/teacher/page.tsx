@@ -48,10 +48,11 @@ export default function TeacherDashboardPage() {
   const [activeExam, setActiveExam] = useState<Exam>(INITIAL_EXAMS[0]);
   const [submissions, setSubmissions] = useState<StudentSubmission[]>(INITIAL_SUBMISSIONS);
 
-  // Submissions search & filter state
+  // Submissions search & filter state (Default to 'all' to show all student scores)
   const [subSearchQuery, setSubSearchQuery] = useState('');
   const [subClassFilter, setSubClassFilter] = useState('all');
-  const [subExamFilter, setSubExamFilter] = useState('active');
+  const [subExamFilter, setSubExamFilter] = useState('all');
+  const [isRefreshingSubs, setIsRefreshingSubs] = useState(false);
 
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
@@ -96,21 +97,27 @@ export default function TeacherDashboardPage() {
     }
   };
 
-  // Load from local storage and try cloud fetch
+  const pullFreshCloudSubmissions = async () => {
+    const data = await fetchFromCloudDatabase();
+    if (data && data.submissions && Array.isArray(data.submissions)) {
+      setSubmissions(data.submissions);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('cbt_all_submissions', JSON.stringify(data.submissions));
+      }
+    }
+  };
+
+  // Load from local storage and poll cloud fetch periodically
   useEffect(() => {
     loadLocalState();
-    fetchFromCloudDatabase().then((data) => {
-      if (data && data.exams && data.exams.length > 0) {
-        setExams(data.exams);
-        if (data.activeExamId) {
-          const act = data.exams.find((e: Exam) => e.id === data.activeExamId) || data.exams[0];
-          setActiveExam(act);
-        }
-      }
-      if (data && data.submissions) {
-        setSubmissions(data.submissions);
-      }
-    });
+    pullFreshCloudSubmissions();
+
+    // Auto-refresh submissions every 10 seconds while on dashboard
+    const interval = setInterval(() => {
+      pullFreshCloudSubmissions();
+    }, 10000);
+
+    return () => clearInterval(interval);
   }, []);
 
   const handleSelectPackage = (examId: string) => {
@@ -771,6 +778,22 @@ export default function TeacherDashboardPage() {
 
             {/* Export & Action Buttons */}
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={async () => {
+                  setIsRefreshingSubs(true);
+                  await pullFreshCloudSubmissions();
+                  loadLocalState();
+                  setTimeout(() => setIsRefreshingSubs(false), 600);
+                  notifyCloud('Daftar nilai siswa berhasil diperbarui dari Cloud Database!');
+                }}
+                disabled={isRefreshingSubs}
+                className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-2xl text-xs font-bold transition border border-slate-200 shadow-sm flex items-center gap-1.5"
+                title="Tarik Nilai Siswa Terbaru yang Baru Saja Submit"
+              >
+                <RefreshCw className={`w-4 h-4 ${isRefreshingSubs ? 'animate-spin text-brand-600' : 'text-slate-600'}`} />
+                <span>{isRefreshingSubs ? 'Menarik Nilai...' : 'Tarik Nilai Terbaru'}</span>
+              </button>
+
               <button
                 onClick={handlePrintPDF}
                 className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl text-xs font-bold transition shadow-sm flex items-center gap-1.5"

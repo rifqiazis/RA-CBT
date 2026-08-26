@@ -21,6 +21,7 @@ import { Exam, Question, StudentAnswer, ViolationLog, StudentSubmission } from '
 import { INITIAL_EXAMS } from '@/lib/store';
 import { getShuffledExamForStudent, enterFullscreen } from '@/lib/security';
 import { recalculateSubmission } from '@/lib/analytics';
+import { recordStudentSubmissionToCloud } from '@/lib/cloudDb';
 import { KaTeXRenderer } from '@/components/KaTeXRenderer';
 import { QuestionPalette } from '@/components/QuestionPalette';
 import { SecurityLockdown } from '@/components/SecurityLockdown';
@@ -213,11 +214,26 @@ export default function ExamRoomPage() {
     // Calculate score using dynamic scoring engine
     const scoredSubmission = recalculateSubmission(rawSubmission, exam);
 
+    // Stream submission directly to Google Cloud Database & API
+    try {
+      await recordStudentSubmissionToCloud(scoredSubmission);
+      fetch('/api/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(scoredSubmission),
+      }).catch(() => {});
+    } catch (e) {
+      console.warn('Could not sync submission to cloud:', e);
+    }
+
     // Persist in localStorage
     const existingSubmissions = JSON.parse(
       localStorage.getItem('cbt_all_submissions') || '[]'
     );
-    const updatedSubmissions = [scoredSubmission, ...existingSubmissions];
+    const updatedSubmissions = [
+      scoredSubmission,
+      ...existingSubmissions.filter((s: StudentSubmission) => s.id !== scoredSubmission.id),
+    ];
     localStorage.setItem('cbt_all_submissions', JSON.stringify(updatedSubmissions));
     localStorage.setItem('cbt_latest_submission', JSON.stringify(scoredSubmission));
 

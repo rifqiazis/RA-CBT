@@ -79,6 +79,45 @@ export async function fetchFromCloudDatabase(): Promise<CloudDatabasePayload | n
 }
 
 /**
+ * Record a single student submission directly to Cloud Database in real-time
+ */
+export async function recordStudentSubmissionToCloud(
+  submission: StudentSubmission
+): Promise<{ success: boolean; message: string }> {
+  const targetUrl =
+    (typeof window !== 'undefined' ? localStorage.getItem('cbt_cloud_db_url') : '') ||
+    CLOUD_SYNC_URL;
+
+  // Even if targetUrl is not set in local storage, try default env or server proxy
+  try {
+    const proxyRes = await fetch('/api/sync/cloud', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        webhookUrl: targetUrl,
+        action: 'append_submission',
+        submission,
+      }),
+    });
+
+    if (proxyRes.ok) {
+      const result = await proxyRes.json();
+      return {
+        success: true,
+        message: result.message || 'Hasil ujian berhasil disimpan ke database cloud!',
+      };
+    }
+  } catch (err: any) {
+    console.warn('Failed to stream submission to cloud proxy:', err);
+  }
+
+  return {
+    success: false,
+    message: 'Hasil ujian tersimpan di perangkat lokal.',
+  };
+}
+
+/**
  * Push current database state to Cloud (via Server-Side Proxy to prevent CORS errors)
  */
 export async function pushToCloudDatabase(

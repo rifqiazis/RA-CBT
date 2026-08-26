@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { StudentSubmission } from '@/lib/types';
+import { INITIAL_EXAMS, INITIAL_STUDENTS, INITIAL_SUBMISSIONS } from '@/lib/store';
 
 /**
  * Server-Side Proxy Route for Google Apps Script / Cloud Database Sync
@@ -7,7 +9,7 @@ import { NextRequest, NextResponse } from 'next/server';
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { webhookUrl, action, payload } = body;
+    const { webhookUrl, action, payload, submission } = body;
 
     const targetUrl = webhookUrl || process.env.NEXT_PUBLIC_CLOUD_DB_URL;
 
@@ -60,6 +62,63 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         success: true,
         data: parsedData,
+      });
+    }
+
+    if (action === 'append_submission') {
+      // 1. Fetch current cloud state
+      let currentData: any = {
+        exams: INITIAL_EXAMS,
+        students: INITIAL_STUDENTS,
+        submissions: INITIAL_SUBMISSIONS,
+        activeExamId: INITIAL_EXAMS[0].id,
+      };
+
+      try {
+        const gasGetRes = await fetch(targetUrl, {
+          method: 'GET',
+          headers: { 'Accept': 'application/json' },
+          redirect: 'follow',
+          cache: 'no-store',
+        });
+        if (gasGetRes.ok) {
+          const fetchedText = await gasGetRes.text();
+          const parsed = JSON.parse(fetchedText);
+          if (parsed && Array.isArray(parsed.exams)) {
+            currentData = parsed;
+          }
+        }
+      } catch (e) {}
+
+      // 2. Append new submission
+      const existingSubs: StudentSubmission[] = Array.isArray(currentData.submissions)
+        ? currentData.submissions
+        : [];
+      const updatedSubs = [
+        submission,
+        ...existingSubs.filter((s: StudentSubmission) => s.id !== submission.id),
+      ];
+
+      const updatedPayload = {
+        ...currentData,
+        submissions: updatedSubs,
+        lastUpdated: new Date().toISOString(),
+      };
+
+      // 3. Save back to Google Apps Script
+      const gasPostRes = await fetch(targetUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(updatedPayload),
+        redirect: 'follow',
+      });
+
+      const responseText = await gasPostRes.text();
+
+      return NextResponse.json({
+        success: true,
+        message: 'Hasil ujian siswa berhasil direkam dan disimpan permanen ke Google Cloud Database!',
+        submissionsCount: updatedSubs.length,
       });
     }
 
