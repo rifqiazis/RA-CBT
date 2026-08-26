@@ -14,6 +14,9 @@ import {
   RefreshCw,
   Sparkles,
   Database,
+  Copy,
+  Check,
+  Code2,
 } from 'lucide-react';
 import { fetchFromCloudDatabase, pushToCloudDatabase } from '@/lib/cloudDb';
 
@@ -23,6 +26,33 @@ interface CloudSyncModalProps {
   onDataUpdated?: () => void;
 }
 
+const APPS_SCRIPT_CODE = `function doGet(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("DB_STORE");
+  if (!sheet) {
+    return ContentService.createTextOutput(JSON.stringify({ success: false, message: "Belum ada data" }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  var data = sheet.getRange(1, 1).getValue();
+  return ContentService.createTextOutput(data || "{}")
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("DB_STORE") || ss.insertSheet("DB_STORE");
+  var payload = e.postData.contents;
+  
+  sheet.clear();
+  sheet.getRange(1, 1).setValue(payload);
+  
+  return ContentService.createTextOutput(JSON.stringify({
+    success: true,
+    message: "Data RA-CBT berhasil tersimpan permanen di Cloud Database!",
+    timestamp: new Date().toISOString()
+  })).setMimeType(ContentService.MimeType.JSON);
+}`;
+
 export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   isOpen,
   onClose,
@@ -31,6 +61,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   const [cloudUrl, setCloudUrl] = useState('');
   const [isPushing, setIsPushing] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [showScriptGuide, setShowScriptGuide] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
     success: boolean;
     text: string;
@@ -48,11 +80,13 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   const handleSaveUrl = () => {
     if (typeof window !== 'undefined') {
       localStorage.setItem('cbt_cloud_db_url', cloudUrl.trim());
-      setStatusMessage({
-        success: true,
-        text: 'URL Cloud Database berhasil disimpan di browser Anda.',
-      });
     }
+  };
+
+  const handleCopyScript = () => {
+    navigator.clipboard.writeText(APPS_SCRIPT_CODE);
+    setCopiedScript(true);
+    setTimeout(() => setCopiedScript(false), 2000);
   };
 
   const handlePush = async () => {
@@ -84,7 +118,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     } else {
       setStatusMessage({
         success: false,
-        text: 'Gagal menarik data dari Cloud. Pastikan URL Google Apps Script sudah benar dan hak akses disetel ke "Anyone".',
+        text: 'Gagal menarik data dari Cloud. Pastikan URL Google Apps Script sudah benar dan saat Deploy hak akses disetel ke "Anyone" (Siapa saja).',
       });
     }
     setIsFetching(false);
@@ -144,7 +178,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full shadow-2xl border border-slate-200 space-y-5 animate-slide-up text-xs">
+      <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full shadow-2xl border border-slate-200 space-y-5 animate-slide-up text-xs max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center gap-3">
@@ -170,9 +204,20 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
         {/* URL Input */}
         <div className="space-y-2 bg-slate-50 p-4 rounded-2xl border border-slate-200">
-          <label className="font-bold text-slate-700 block uppercase tracking-wider text-[11px]">
-            Google Apps Script Web App URL
-          </label>
+          <div className="flex items-center justify-between">
+            <label className="font-bold text-slate-700 uppercase tracking-wider text-[11px]">
+              Google Apps Script Web App URL
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowScriptGuide(!showScriptGuide)}
+              className="text-[11px] text-brand-600 hover:text-brand-700 font-bold underline flex items-center gap-1"
+            >
+              <Code2 className="w-3.5 h-3.5" />
+              <span>{showScriptGuide ? 'Tutup Panduan' : 'Lihat / Salin Kode Script'}</span>
+            </button>
+          </div>
+
           <input
             type="url"
             value={cloudUrl}
@@ -180,9 +225,28 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             placeholder="https://script.google.com/macros/s/.../exec"
             className="w-full p-3 bg-white border border-slate-300 rounded-xl font-mono text-[11px] focus:ring-2 focus:ring-brand-500 focus:outline-none"
           />
-          <p className="text-[11px] text-slate-500 leading-relaxed">
-            Dapatkan URL ini dari menu <b>Apps Script $\rightarrow$ Deploy as Web App</b> di Google Sheets database Anda.
-          </p>
+
+          {showScriptGuide && (
+            <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-2 mt-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-800 text-[11px]">Kode Google Apps Script:</span>
+                <button
+                  type="button"
+                  onClick={handleCopyScript}
+                  className="px-2.5 py-1 bg-brand-50 hover:bg-brand-100 text-brand-700 rounded-lg text-[10px] font-bold border border-brand-200 flex items-center gap-1 transition"
+                >
+                  {copiedScript ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedScript ? 'Tersalin!' : 'Salin Kode'}</span>
+                </button>
+              </div>
+              <pre className="p-2.5 bg-slate-900 text-slate-100 rounded-lg font-mono text-[10px] overflow-x-auto max-h-36">
+                {APPS_SCRIPT_CODE}
+              </pre>
+              <p className="text-[10px] text-slate-500">
+                <b>Penting:</b> Saat klik <i>Deploy $\rightarrow$ New Deployment $\rightarrow$ Web App</i>, pastikan kolom <b>Who has access</b> disetel ke <b>"Anyone" (Siapa saja)</b>.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Sync Buttons */}
@@ -190,16 +254,16 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           <button
             onClick={handlePush}
             disabled={isPushing || !cloudUrl.trim()}
-            className="py-3 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-bold rounded-2xl transition shadow-md flex items-center justify-center gap-2"
+            className="py-3.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-bold rounded-2xl transition shadow-md flex items-center justify-center gap-2"
           >
             <CloudUpload className={`w-4 h-4 ${isPushing ? 'animate-bounce' : ''}`} />
-            <span>{isPushing ? 'Mengunggah...' : 'Upload ke Cloud (Simpan)'}</span>
+            <span>{isPushing ? 'Menyimpan...' : 'Upload ke Cloud (Simpan)'}</span>
           </button>
 
           <button
             onClick={handleFetch}
             disabled={isFetching || !cloudUrl.trim()}
-            className="py-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-2xl transition shadow-md flex items-center justify-center gap-2"
+            className="py-3.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-2xl transition shadow-md flex items-center justify-center gap-2"
           >
             <CloudDownload className={`w-4 h-4 ${isFetching ? 'animate-bounce' : ''}`} />
             <span>{isFetching ? 'Mengambil...' : 'Tarik dari Cloud (Update)'}</span>
@@ -231,13 +295,13 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={handleExportBackup}
-              className="flex-1 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-xl flex items-center justify-center gap-1.5 transition"
+              className="flex-1 py-2.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-xl flex items-center justify-center gap-1.5 transition"
             >
               <Download className="w-3.5 h-3.5 text-brand-600" />
               <span>Download Backup (.json)</span>
             </button>
 
-            <label className="flex-1 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer text-center">
+            <label className="flex-1 py-2.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer text-center">
               <Upload className="w-3.5 h-3.5 text-emerald-600" />
               <span>Restore Backup (.json)</span>
               <input

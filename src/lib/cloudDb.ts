@@ -1,4 +1,4 @@
-import { Exam, StudentSubmission, StudentUser, ExamPsychometricSummary } from './types';
+import { Exam, StudentSubmission, StudentUser } from './types';
 import { INITIAL_EXAMS, INITIAL_STUDENTS, INITIAL_SUBMISSIONS } from './store';
 
 const CLOUD_SYNC_URL = process.env.NEXT_PUBLIC_CLOUD_DB_URL || '';
@@ -12,55 +12,84 @@ export interface CloudDatabasePayload {
 }
 
 /**
- * Fetch latest database state from Cloud (Google Sheets / REST Webhook)
+ * Fetch latest database state from Cloud (via Server-Side Proxy to prevent CORS errors)
  */
 export async function fetchFromCloudDatabase(): Promise<CloudDatabasePayload | null> {
-  const url = typeof window !== 'undefined'
+  const targetUrl = typeof window !== 'undefined'
     ? localStorage.getItem('cbt_cloud_db_url') || CLOUD_SYNC_URL
     : CLOUD_SYNC_URL;
 
-  if (!url) return null;
+  if (!targetUrl) return null;
 
   try {
-    const res = await fetch(url, {
+    // 1. Primary: Use Next.js Server-Side Proxy Route (Immune to CORS)
+    const proxyRes = await fetch('/api/sync/cloud', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        webhookUrl: targetUrl,
+        action: 'fetch',
+      }),
+      cache: 'no-store',
+    });
+
+    if (proxyRes.ok) {
+      const proxyResult = await proxyRes.json();
+      if (proxyResult.success && proxyResult.data && proxyResult.data.exams) {
+        const data = proxyResult.data;
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('cbt_all_exam_packages', JSON.stringify(data.exams));
+          if (data.students) localStorage.setItem('cbt_master_students', JSON.stringify(data.students));
+          if (data.submissions) localStorage.setItem('cbt_all_submissions', JSON.stringify(data.submissions));
+          if (data.activeExamId) {
+            const active = data.exams.find((e: Exam) => e.id === data.activeExamId) || data.exams[0];
+            localStorage.setItem('cbt_active_exam', JSON.stringify(active));
+          }
+        }
+        return data;
+      }
+    }
+  } catch (err) {
+    console.warn('Cloud DB proxy fetch error, attempting direct fallback...', err);
+  }
+
+  // 2. Secondary Direct Fallback
+  try {
+    const directRes = await fetch(targetUrl, {
       method: 'GET',
       headers: { 'Accept': 'application/json' },
       cache: 'no-store',
     });
-
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data && data.exams && Array.isArray(data.exams)) {
-      // Synchronize to local browser cache
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('cbt_all_exam_packages', JSON.stringify(data.exams));
-        if (data.students) localStorage.setItem('cbt_master_students', JSON.stringify(data.students));
-        if (data.submissions) localStorage.setItem('cbt_all_submissions', JSON.stringify(data.submissions));
-        if (data.activeExamId) {
-          const active = data.exams.find((e: Exam) => e.id === data.activeExamId) || data.exams[0];
-          localStorage.setItem('cbt_active_exam', JSON.stringify(active));
+    if (directRes.ok) {
+      const data = await directRes.json();
+      if (data && data.exams) {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('cbt_all_exam_packages', JSON.stringify(data.exams));
+          if (data.students) localStorage.setItem('cbt_master_students', JSON.stringify(data.students));
+          if (data.submissions) localStorage.setItem('cbt_all_submissions', JSON.stringify(data.submissions));
         }
+        return data;
       }
-      return data;
     }
-  } catch (err) {
-    console.warn('Cloud DB fetch error:', err);
+  } catch (directErr) {
+    console.warn('Cloud DB direct fetch fallback failed:', directErr);
   }
+
   return null;
 }
 
 /**
- * Push current database state to Cloud (Google Sheets / REST Webhook)
+ * Push current database state to Cloud (via Server-Side Proxy to prevent CORS errors)
  */
 export async function pushToCloudDatabase(
   customUrl?: string
 ): Promise<{ success: boolean; message: string }> {
-  const url =
+  const targetUrl =
     customUrl ||
     (typeof window !== 'undefined' ? localStorage.getItem('cbt_cloud_db_url') : '') ||
     CLOUD_SYNC_URL;
 
-  if (!url) {
+  if (!targetUrl) {
     return {
       success: false,
       message: 'URL Cloud Database belum dikonfigurasi. Silakan masukkan Google Apps Script Web App URL di menu Sinkronisasi Cloud.',
@@ -95,20 +124,42 @@ export async function pushToCloudDatabase(
       lastUpdated: new Date().toISOString(),
     };
 
-    const res = await fetch(url, {
+    // 1. Primary: Use Next.js Server-Side Proxy Route (Immune to CORS and 302 issues)
+    const proxyRes = await fetch('/api/sync/cloud', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        webhookUrl: targetUrl,
+        action: 'push',
+        payload,
+      }),
+    });
+
+    const proxyResult = await proxyRes.json().catch(() => null);
+
+    if (proxyRes.ok && proxyResult?.success) {
+      return {
+        success: true,
+        message: proxyResult.message || 'Semua data paket soal, siswa, dan nilai berhasil disimpan ke Google Cloud Database!',
+      };
+    } else if (proxyResult?.error) {
+      throw new Error(proxyResult.error);
+    }
+
+    // 2. Direct Fallback if proxy returned non-200
+    const directRes = await fetch(targetUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload),
     });
 
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    if (!directRes.ok) {
+      throw new Error(`HTTP ${directRes.status}: ${directRes.statusText}`);
     }
 
-    const data = await res.json().catch(() => ({}));
     return {
       success: true,
-      message: data.message || 'Semua paket soal, data siswa, dan nilai berhasil disimpan ke Cloud Database secara permanen!',
+      message: 'Semua paket soal, data siswa, dan nilai berhasil disimpan permanen ke Google Cloud Database!',
     };
   } catch (err: any) {
     return {
