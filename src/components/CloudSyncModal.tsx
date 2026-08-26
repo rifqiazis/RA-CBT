@@ -33,8 +33,13 @@ const APPS_SCRIPT_CODE = `function doGet(e) {
     return ContentService.createTextOutput(JSON.stringify({ success: false, message: "Belum ada data" }))
       .setMimeType(ContentService.MimeType.JSON);
   }
-  var data = sheet.getRange(1, 1).getValue();
-  return ContentService.createTextOutput(data || "{}")
+  var lastRow = sheet.getLastRow();
+  if (lastRow === 0) {
+    return ContentService.createTextOutput("{}").setMimeType(ContentService.MimeType.JSON);
+  }
+  var values = sheet.getRange(1, 1, lastRow, 1).getValues();
+  var combined = values.map(function(r) { return r[0]; }).join("");
+  return ContentService.createTextOutput(combined || "{}")
     .setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -44,7 +49,15 @@ function doPost(e) {
   var payload = e.postData.contents;
   
   sheet.clear();
-  sheet.getRange(1, 1).setValue(payload);
+  // Safe chunking to support unlimited package & question sizes (avoiding 50k char limit)
+  var chunkSize = 40000;
+  var chunks = [];
+  for (var i = 0; i < payload.length; i += chunkSize) {
+    chunks.push([payload.substring(i, i + chunkSize)]);
+  }
+  if (chunks.length > 0) {
+    sheet.getRange(1, 1, chunks.length, 1).setValues(chunks);
+  }
   
   return ContentService.createTextOutput(JSON.stringify({
     success: true,

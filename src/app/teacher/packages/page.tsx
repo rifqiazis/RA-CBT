@@ -18,9 +18,15 @@ import {
   Sparkles,
   ToggleLeft,
   ToggleRight,
+  Cloud,
+  FileText,
+  PlusCircle,
+  ExternalLink,
 } from 'lucide-react';
 import { Exam, ExamStatus } from '@/lib/types';
 import { INITIAL_EXAMS } from '@/lib/store';
+import { fetchFromCloudDatabase, pushToCloudDatabase } from '@/lib/cloudDb';
+import { CloudSyncModal } from '@/components/CloudSyncModal';
 
 export default function ExamPackagesPage() {
   const router = useRouter();
@@ -29,6 +35,7 @@ export default function ExamPackagesPage() {
 
   // New/Edit Package Modal
   const [modalOpen, setModalOpen] = useState(false);
+  const [isCloudModalOpen, setIsCloudModalOpen] = useState(false);
   const [editPackageId, setEditPackageId] = useState<string | null>(null);
   const [pkgTitle, setPkgTitle] = useState('');
   const [pkgCode, setPkgCode] = useState('');
@@ -40,7 +47,7 @@ export default function ExamPackagesPage() {
 
   const [notification, setNotification] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadLocalState = () => {
     const savedExams = localStorage.getItem('cbt_all_exam_packages');
     if (savedExams) {
       try {
@@ -58,6 +65,20 @@ export default function ExamPackagesPage() {
         setActivePackageId(parsed.id);
       } catch (e) {}
     }
+  };
+
+  useEffect(() => {
+    loadLocalState();
+
+    // Pull latest state from cloud
+    fetchFromCloudDatabase().then((data) => {
+      if (data && data.exams && data.exams.length > 0) {
+        setExams(data.exams);
+        if (data.activeExamId) {
+          setActivePackageId(data.activeExamId);
+        }
+      }
+    });
   }, []);
 
   const notify = (msg: string) => {
@@ -75,6 +96,13 @@ export default function ExamPackagesPage() {
       setActivePackageId(activeExam.id);
       localStorage.setItem('cbt_active_exam', JSON.stringify(activeExam));
     }
+
+    // Auto Push to Cloud Database so it's not wiped out by subsequent fetches
+    pushToCloudDatabase().then((res) => {
+      if (res.success) {
+        notify('Perubahan paket soal berhasil disimpan & disinkronkan ke Cloud!');
+      }
+    });
   };
 
   const handleOpenAdd = () => {
@@ -122,7 +150,7 @@ export default function ExamPackagesPage() {
             }
           : ex
       );
-      notify(`Paket soal ${pkgTitle} berhasil diperbarui!`);
+      notify(`Paket soal '${pkgTitle}' berhasil diperbarui!`);
     } else {
       const newPkg: Exam = {
         id: `exam-${Date.now()}`,
@@ -147,7 +175,7 @@ export default function ExamPackagesPage() {
         questions: [],
       };
       updated = [newPkg, ...exams];
-      notify(`Paket ujian baru ${pkgTitle} berhasil dibuat!`);
+      notify(`Paket baru '${pkgTitle}' berhasil dibuat & disinkronkan ke Cloud!`);
     }
 
     saveExamsState(updated);
@@ -168,7 +196,15 @@ export default function ExamPackagesPage() {
   const handleSetActive = (exam: Exam) => {
     setActivePackageId(exam.id);
     localStorage.setItem('cbt_active_exam', JSON.stringify(exam));
+    saveExamsState(exams, exam.id);
     notify(`Paket '${exam.title}' disetel sebagai ujian aktif ruang CBT.`);
+  };
+
+  const handleManageQuestions = (exam: Exam) => {
+    // Set as active package and navigate to teacher dashboard / editor
+    setActivePackageId(exam.id);
+    localStorage.setItem('cbt_active_exam', JSON.stringify(exam));
+    router.push('/teacher');
   };
 
   const handleDuplicate = (exam: Exam) => {
@@ -183,7 +219,7 @@ export default function ExamPackagesPage() {
     };
     const updated = [dup, ...exams];
     saveExamsState(updated);
-    notify(`Paket ${exam.title} berhasil diduplikasi!`);
+    notify(`Paket '${exam.title}' berhasil diduplikasi!`);
   };
 
   const handleDelete = (id: string, title: string) => {
@@ -194,7 +230,7 @@ export default function ExamPackagesPage() {
     if (confirm(`Yakin ingin menghapus paket '${title}'?`)) {
       const updated = exams.filter((e) => e.id !== id);
       saveExamsState(updated, updated[0].id);
-      notify(`Paket ${title} telah dihapus.`);
+      notify(`Paket '${title}' telah dihapus.`);
     }
   };
 
@@ -223,13 +259,23 @@ export default function ExamPackagesPage() {
             </div>
           </div>
 
-          <button
-            onClick={handleOpenAdd}
-            className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl text-xs font-bold transition shadow-md flex items-center gap-2"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Paket Soal Baru</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsCloudModalOpen(true)}
+              className="px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 rounded-2xl text-xs font-bold transition border border-slate-200 shadow-sm flex items-center gap-1.5"
+            >
+              <Cloud className="w-4 h-4 text-brand-600" />
+              <span>Sinkron Cloud</span>
+            </button>
+
+            <button
+              onClick={handleOpenAdd}
+              className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl text-xs font-bold transition shadow-md flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Paket Baru</span>
+            </button>
+          </div>
         </div>
 
         {/* Notification */}
@@ -318,40 +364,53 @@ export default function ExamPackagesPage() {
                 </div>
 
                 {/* Card Actions */}
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <button
-                    onClick={() => handleSetActive(pkg)}
-                    disabled={isActive}
-                    className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
-                      isActive
-                        ? 'bg-slate-100 text-slate-400 cursor-default'
-                        : 'bg-brand-600 hover:bg-brand-700 text-white shadow-sm'
-                    }`}
-                  >
-                    {isActive ? 'Aktif di CBT' : 'Jadikan Aktif'}
-                  </button>
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleManageQuestions(pkg)}
+                      className="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-brand-400" />
+                      <span>Kelola / Isi Soal</span>
+                    </button>
 
-                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => handleSetActive(pkg)}
+                      disabled={isActive}
+                      className={`px-3 py-2 rounded-xl text-xs font-bold transition ${
+                        isActive
+                          ? 'bg-brand-50 text-brand-700 border border-brand-200 cursor-default'
+                          : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
+                      }`}
+                    >
+                      {isActive ? 'Aktif' : 'Pilih'}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-1 pt-1">
                     <button
                       onClick={() => handleDuplicate(pkg)}
                       title="Duplikasi Paket"
-                      className="p-2 text-slate-400 hover:text-slate-700 rounded-xl hover:bg-slate-100"
+                      className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 text-xs flex items-center gap-1"
                     >
-                      <Copy className="w-4 h-4" />
+                      <Copy className="w-3.5 h-3.5" />
+                      <span className="text-[10px]">Salin</span>
                     </button>
                     <button
                       onClick={() => handleOpenEdit(pkg)}
                       title="Edit Paket"
-                      className="p-2 text-slate-400 hover:text-brand-600 rounded-xl hover:bg-slate-100"
+                      className="p-1.5 text-slate-400 hover:text-brand-600 rounded-lg hover:bg-slate-100 text-xs flex items-center gap-1"
                     >
-                      <Edit className="w-4 h-4" />
+                      <Edit className="w-3.5 h-3.5" />
+                      <span className="text-[10px]">Edit</span>
                     </button>
                     <button
                       onClick={() => handleDelete(pkg.id, pkg.title)}
                       title="Hapus Paket"
-                      className="p-2 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-slate-100"
+                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100 text-xs flex items-center gap-1"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span className="text-[10px]">Hapus</span>
                     </button>
                   </div>
                 </div>
@@ -360,6 +419,13 @@ export default function ExamPackagesPage() {
           })}
         </div>
       </div>
+
+      {/* Cloud Sync Modal */}
+      <CloudSyncModal
+        isOpen={isCloudModalOpen}
+        onClose={() => setIsCloudModalOpen(false)}
+        onDataUpdated={loadLocalState}
+      />
 
       {/* Add/Edit Modal */}
       {modalOpen && (
@@ -488,7 +554,7 @@ export default function ExamPackagesPage() {
                   type="submit"
                   className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl shadow-md"
                 >
-                  Simpan Paket
+                  Simpan & Sinkronkan
                 </button>
               </div>
             </form>
