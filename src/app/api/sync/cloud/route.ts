@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { StudentSubmission, StudentUser, Exam } from '@/lib/types';
-import { INITIAL_EXAMS, INITIAL_STUDENTS, INITIAL_SUBMISSIONS } from '@/lib/store';
+import { StudentSubmission, StudentUser, TeacherUser, Exam } from '@/lib/types';
+import { INITIAL_EXAMS, INITIAL_STUDENTS, INITIAL_TEACHERS, INITIAL_SUBMISSIONS } from '@/lib/store';
 
 // Server-side persisted active cloud database URL
 let serverActiveCloudUrl: string = process.env.NEXT_PUBLIC_CLOUD_DB_URL || '';
@@ -82,6 +82,7 @@ export async function POST(req: NextRequest) {
       let currentData: any = {
         exams: INITIAL_EXAMS,
         students: INITIAL_STUDENTS,
+        teachers: INITIAL_TEACHERS,
         submissions: INITIAL_SUBMISSIONS,
         activeExamId: INITIAL_EXAMS[0].id,
       };
@@ -157,7 +158,7 @@ export async function POST(req: NextRequest) {
       success: true,
       message:
         resultJson.message ||
-        'Semua data paket soal dan siswa berhasil disimpan permanen ke Google Cloud Database!',
+        'Semua data paket soal, guru, dan siswa berhasil disimpan permanen ke Google Cloud Database!',
       details: resultJson,
       configuredUrl: targetUrl,
     });

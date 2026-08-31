@@ -13,7 +13,7 @@ import {
   AlertCircle,
   BookOpen,
 } from 'lucide-react';
-import { loginStudentAsync, loginTeacher, getAuthSession } from '@/lib/auth';
+import { loginStudentAsync, loginTeacherAsync, getAuthSession } from '@/lib/auth';
 import { fetchFromCloudDatabase } from '@/lib/cloudDb';
 
 export default function LandingLoginPage() {
@@ -45,7 +45,7 @@ export default function LandingLoginPage() {
       }
     }
 
-    // Auto-sync fresh student roster from Cloud DB on any device opening the website
+    // Auto-sync fresh student and teacher roster from Cloud DB on any device opening the website
     fetchFromCloudDatabase().catch(() => {});
   }, [router]);
 
@@ -67,13 +67,13 @@ export default function LandingLoginPage() {
     }
   };
 
-  const handleTeacherSubmit = (e: React.FormEvent) => {
+  const handleTeacherSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
     setLoading(true);
 
-    const result = loginTeacher(usernameOrNip, password);
+    const result = await loginTeacherAsync(usernameOrNip, password);
     if (result.success) {
       setSuccessMsg(result.message);
       setTimeout(() => {

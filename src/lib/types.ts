@@ -29,6 +29,7 @@ export interface ExamSettings {
   maxViolationCount: number;
   releaseReport: boolean; // Toggle release smart report to students
   showDiscussion: boolean; // Toggle show answer key/explanations
+  maxAttempts?: number; // Maksimal kesempatan mengerjakan paket soal (default: 2)
 }
 
 export interface Exam {
@@ -64,7 +65,10 @@ export interface TeacherUser {
   name: string;
   username: string;
   password?: string;
+  subject?: string;
   role: 'admin' | 'guru';
+  isActive?: boolean;
+  createdAt?: string;
 }
 
 export interface AuthSession {

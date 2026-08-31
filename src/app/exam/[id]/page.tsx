@@ -83,6 +83,29 @@ export default function ExamRoomPage() {
       } catch (e) {}
     }
 
+    // Verify attempt limits (max 2 attempts per student per exam)
+    const savedSubs = localStorage.getItem('cbt_all_submissions');
+    if (savedSubs && rawStudent) {
+      try {
+        const studentObj = JSON.parse(rawStudent);
+        const allSubs: StudentSubmission[] = JSON.parse(savedSubs);
+        const myAttempts = allSubs.filter(
+          (s) =>
+            (s.studentId.trim().toLowerCase() === studentObj.studentId?.trim().toLowerCase() ||
+              s.studentName.trim().toLowerCase() === studentObj.studentName?.trim().toLowerCase()) &&
+            s.examId === examId
+        );
+        const maxLimit = targetExam.settings?.maxAttempts || 2;
+        if (myAttempts.length >= maxLimit) {
+          alert(
+            `Akses Ditolak: Anda telah menggunakan ${myAttempts.length}/${maxLimit} kesempatan pengerjaan untuk paket soal ini.`
+          );
+          router.push('/student');
+          return;
+        }
+      } catch (e) {}
+    }
+
     setExam(targetExam);
     setSecondsRemaining(targetExam.durationMinutes * 60);
 
@@ -93,7 +116,7 @@ export default function ExamRoomPage() {
         setAnswers(JSON.parse(savedAnswers));
       } catch (e) {}
     }
-  }, [examId]);
+  }, [examId, router]);
 
   // Seeded Shuffled Questions per Student
   const { shuffledQuestions } = useMemo(() => {

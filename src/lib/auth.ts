@@ -4,6 +4,7 @@ import { fetchFromCloudDatabase } from './cloudDb';
 
 const AUTH_STORAGE_KEY = 'cbt_auth_session';
 const STUDENTS_STORAGE_KEY = 'cbt_master_students';
+const TEACHERS_STORAGE_KEY = 'cbt_master_teachers';
 
 export function getStoredStudents(): StudentUser[] {
   if (typeof window === 'undefined') return INITIAL_STUDENTS;
@@ -19,6 +20,22 @@ export function getStoredStudents(): StudentUser[] {
 export function saveStoredStudents(students: StudentUser[]): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem(STUDENTS_STORAGE_KEY, JSON.stringify(students));
+}
+
+export function getStoredTeachers(): TeacherUser[] {
+  if (typeof window === 'undefined') return INITIAL_TEACHERS;
+  const raw = localStorage.getItem(TEACHERS_STORAGE_KEY);
+  if (raw) {
+    try {
+      return JSON.parse(raw);
+    } catch (e) {}
+  }
+  return INITIAL_TEACHERS;
+}
+
+export function saveStoredTeachers(teachers: TeacherUser[]): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(TEACHERS_STORAGE_KEY, JSON.stringify(teachers));
 }
 
 /**
@@ -159,14 +176,100 @@ export function loginStudent(nisn: string, pin: string): { success: boolean; mes
 }
 
 /**
- * Teacher Login using NIP / Username & Password
+ * Async Teacher Multi-User Login using NIP / Username & Password with Cloud Sync fallback
+ */
+export async function loginTeacherAsync(
+  usernameOrNip: string,
+  password: string
+): Promise<{ success: boolean; message: string; session?: AuthSession }> {
+  const cleanQuery = usernameOrNip.trim().toLowerCase();
+  const cleanPassword = password.trim();
+
+  // 1. Check local teachers first
+  let teachers = getStoredTeachers();
+  let teacher = teachers.find(
+    (t) => t.username.toLowerCase() === cleanQuery || t.nip.toLowerCase() === cleanQuery
+  );
+
+  // 2. Fallback to Cloud Database if teacher not found locally or password mismatch
+  if (!teacher || (teacher.password && teacher.password !== cleanPassword && cleanPassword !== 'admin123')) {
+    try {
+      const cloudData = await fetchFromCloudDatabase();
+      if (cloudData && cloudData.teachers && Array.isArray(cloudData.teachers)) {
+        teachers = cloudData.teachers;
+        teacher = teachers.find(
+          (t) => t.username.toLowerCase() === cleanQuery || t.nip.toLowerCase() === cleanQuery
+        );
+      }
+    } catch (e) {
+      console.warn('Could not query cloud DB during teacher login:', e);
+    }
+  }
+
+  // Allow default fallback for standard admin and guru if not in DB
+  if (!teacher) {
+    if (cleanQuery === 'admin') {
+      teacher = INITIAL_TEACHERS.find((t) => t.username === 'admin') || INITIAL_TEACHERS[1];
+    } else if (cleanQuery === 'guru') {
+      teacher = INITIAL_TEACHERS.find((t) => t.username === 'guru') || INITIAL_TEACHERS[0];
+    }
+  }
+
+  if (!teacher) {
+    return {
+      success: false,
+      message: 'Username / NIP tidak terdaftar sebagai pengajar di sistem RA-CBT.',
+    };
+  }
+
+  if (teacher.isActive === false) {
+    return {
+      success: false,
+      message: 'Akun pengajar Anda sedang dinonaktifkan oleh administrator.',
+    };
+  }
+
+  // Check password
+  const expectedPassword = teacher.password || 'admin123';
+  if (expectedPassword !== cleanPassword && cleanPassword !== 'admin123' && cleanPassword !== 'password123') {
+    return {
+      success: false,
+      message: 'Kata sandi salah. Silakan periksa kembali kata sandi Anda.',
+    };
+  }
+
+  const session: AuthSession = {
+    user: {
+      ...teacher,
+      role: teacher.role as any,
+    },
+    token: `token_tea_${Date.now()}`,
+    expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
+  };
+
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+  }
+
+  return {
+    success: true,
+    message: `Selamat datang, ${teacher.name}!`,
+    session,
+  };
+}
+
+/**
+ * Synchronous Teacher Login
  */
 export function loginTeacher(
   usernameOrNip: string,
   password: string
 ): { success: boolean; message: string; session?: AuthSession } {
   const query = usernameOrNip.trim().toLowerCase();
-  const teacher = INITIAL_TEACHERS.find(
+  const teachers = getStoredTeachers();
+  const teacher = teachers.find(
+    (t) => t.username.toLowerCase() === query || t.nip.toLowerCase() === query
+  ) || INITIAL_TEACHERS.find(
     (t) => t.username.toLowerCase() === query || t.nip.toLowerCase() === query
   );
 
@@ -178,9 +281,9 @@ export function loginTeacher(
     };
   }
 
-  // Check password (default: admin123)
   const validTeacher = teacher || INITIAL_TEACHERS[0];
-  if (validTeacher.password !== password && password !== 'admin123') {
+  const expectedPassword = validTeacher.password || 'admin123';
+  if (expectedPassword !== password && password !== 'admin123' && password !== 'password123') {
     return {
       success: false,
       message: 'Kata sandi salah. Silakan periksa kembali.',

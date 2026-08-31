@@ -15,9 +15,12 @@ import {
   AlertCircle,
   ShieldCheck,
   RefreshCw,
+  Lock,
+  RotateCcw,
+  CheckCircle,
 } from 'lucide-react';
-import { Exam, StudentUser } from '@/lib/types';
-import { INITIAL_EXAMS } from '@/lib/store';
+import { Exam, StudentUser, StudentSubmission } from '@/lib/types';
+import { INITIAL_EXAMS, INITIAL_SUBMISSIONS } from '@/lib/store';
 import { getAuthSession, logout } from '@/lib/auth';
 import { fetchFromCloudDatabase } from '@/lib/cloudDb';
 
@@ -26,6 +29,7 @@ export default function StudentExamSelectionPage() {
 
   const [student, setStudent] = useState<StudentUser | null>(null);
   const [exams, setExams] = useState<Exam[]>(INITIAL_EXAMS);
+  const [submissions, setSubmissions] = useState<StudentSubmission[]>(INITIAL_SUBMISSIONS);
   const [selectedExamId, setSelectedExamId] = useState<string>(INITIAL_EXAMS[0].id);
   const [enteredToken, setEnteredToken] = useState<string>('');
   const [tokenError, setTokenError] = useState<string | null>(null);
@@ -37,6 +41,9 @@ export default function StudentExamSelectionPage() {
     if (cloudData && cloudData.exams && cloudData.exams.length > 0) {
       setExams(cloudData.exams);
       setSelectedExamId(cloudData.exams[0].id);
+      if (cloudData.submissions) {
+        setSubmissions(cloudData.submissions);
+      }
     } else {
       const savedExams = localStorage.getItem('cbt_all_exam_packages');
       if (savedExams) {
@@ -45,6 +52,16 @@ export default function StudentExamSelectionPage() {
           if (Array.isArray(parsed) && parsed.length > 0) {
             setExams(parsed);
             setSelectedExamId(parsed[0].id);
+          }
+        } catch (e) {}
+      }
+
+      const savedSubs = localStorage.getItem('cbt_all_submissions');
+      if (savedSubs) {
+        try {
+          const parsed: StudentSubmission[] = JSON.parse(savedSubs);
+          if (Array.isArray(parsed)) {
+            setSubmissions(parsed);
           }
         } catch (e) {}
       }
@@ -72,12 +89,37 @@ export default function StudentExamSelectionPage() {
 
   const activeExam = exams.find((e) => e.id === selectedExamId) || exams[0];
 
+  // Calculate attempts for active exam and other packages
+  const getExamAttempts = (examId: string) => {
+    if (!student) return [];
+    return submissions.filter(
+      (s) =>
+        (s.studentId.trim().toLowerCase() === student.nisn.trim().toLowerCase() ||
+          s.studentName.trim().toLowerCase() === student.name.trim().toLowerCase()) &&
+        s.examId === examId
+    );
+  };
+
+  const activeExamAttempts = getExamAttempts(activeExam.id);
+  const maxAttemptsForActive = activeExam.settings?.maxAttempts || 2;
+  const isAttemptsLimitReached = activeExamAttempts.length >= maxAttemptsForActive;
+
   const handleStartExam = (e: React.FormEvent) => {
     e.preventDefault();
     setTokenError(null);
 
     if (!student) {
       router.push('/');
+      return;
+    }
+
+    // Strict 2-Attempt limit verification
+    const currentAttempts = getExamAttempts(activeExam.id);
+    const maxLimit = activeExam.settings?.maxAttempts || 2;
+    if (currentAttempts.length >= maxLimit) {
+      setTokenError(
+        `Batas pengerjaan terpenuhi! Anda telah menggunakan ${currentAttempts.length}/${maxLimit} kesempatan untuk paket soal ini.`
+      );
       return;
     }
 
@@ -178,7 +220,7 @@ export default function StudentExamSelectionPage() {
                 Menu Pilihan Paket Soal Ujian
               </h3>
               <p className="text-xs text-slate-500">
-                Pilih mata pelajaran yang akan diujikan pada sesi ini
+                Setiap akun siswa memiliki maksimal <b>2 kesempatan</b> untuk mengerjakan satu paket soal
               </p>
             </div>
 
@@ -187,6 +229,9 @@ export default function StudentExamSelectionPage() {
               <div className="space-y-3">
                 {exams.map((pkg) => {
                   const isSelected = pkg.id === selectedExamId;
+                  const pkgAttempts = getExamAttempts(pkg.id);
+                  const maxLimit = pkg.settings?.maxAttempts || 2;
+                  const isPkgLocked = pkgAttempts.length >= maxLimit;
 
                   return (
                     <div
@@ -196,7 +241,9 @@ export default function StudentExamSelectionPage() {
                         setTokenError(null);
                       }}
                       className={`p-4 rounded-2xl border-2 cursor-pointer transition-all ${
-                        isSelected
+                        isPkgLocked
+                          ? 'border-rose-200 bg-rose-50/40 opacity-90'
+                          : isSelected
                           ? 'border-brand-600 bg-brand-50/70 shadow-sm ring-2 ring-brand-400/20'
                           : 'border-slate-200 hover:border-slate-300 bg-white'
                       }`}
@@ -205,28 +252,58 @@ export default function StudentExamSelectionPage() {
                         <div className="flex items-start gap-3">
                           <div
                             className={`w-5 h-5 rounded-full border-2 flex items-center justify-center mt-0.5 shrink-0 ${
-                              isSelected
+                              isPkgLocked
+                                ? 'border-rose-400 bg-rose-100 text-rose-700'
+                                : isSelected
                                 ? 'border-brand-600 bg-brand-600'
                                 : 'border-slate-300 bg-white'
                             }`}
                           >
-                            {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
+                            {isPkgLocked ? (
+                              <Lock className="w-3 h-3 text-rose-700" />
+                            ) : (
+                              isSelected && <div className="w-2 h-2 rounded-full bg-white" />
+                            )}
                           </div>
 
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="px-2 py-0.5 bg-slate-900 text-white font-mono font-bold text-[10px] rounded-md">
                                 {pkg.packageCode}
                               </span>
                               <span className="text-xs font-bold text-slate-700">
                                 {pkg.subject}
                               </span>
+
+                              {/* Attempt Counter Badge */}
+                              {isPkgLocked ? (
+                                <span className="px-2 py-0.5 bg-rose-100 text-rose-800 border border-rose-200 font-bold text-[10px] rounded-md flex items-center gap-1">
+                                  <Lock className="w-3 h-3" />
+                                  <span>Terkunci ({pkgAttempts.length}/{maxLimit} Selesai)</span>
+                                </span>
+                              ) : pkgAttempts.length > 0 ? (
+                                <span className="px-2 py-0.5 bg-amber-100 text-amber-900 border border-amber-200 font-bold text-[10px] rounded-md flex items-center gap-1">
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>{pkgAttempts.length}/{maxLimit} Kesempatan Digunakan (Sisa {maxLimit - pkgAttempts.length}x)</span>
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[10px] rounded-md flex items-center gap-1">
+                                  <CheckCircle className="w-3 h-3" />
+                                  <span>{pkgAttempts.length}/{maxLimit} (Tersedia 2 Kesempatan)</span>
+                                </span>
+                              )}
                             </div>
+
                             <h4 className="font-extrabold text-slate-900 text-sm mt-1">
                               {pkg.title}
                             </h4>
                             <p className="text-[11px] text-slate-500 mt-0.5">
                               {pkg.grade} • {pkg.questions.length} Butir Soal • KKM {pkg.passingScore}
+                              {pkgAttempts.length > 0 && (
+                                <span className="text-slate-700 font-semibold ml-2">
+                                  • Skor Terbaik: {Math.max(...pkgAttempts.map((s) => s.scorePercentage))}/100
+                                </span>
+                              )}
                             </p>
                           </div>
                         </div>
@@ -240,26 +317,44 @@ export default function StudentExamSelectionPage() {
                 })}
               </div>
 
-              {/* Token Input Box */}
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
-                  <span className="flex items-center gap-1.5">
-                    <KeyRound className="w-4 h-4 text-brand-600" />
-                    Masukkan Token Ujian
-                  </span>
-                  <span className="text-[11px] text-slate-400 font-normal normal-case">
-                    Token aktif: <code className="font-mono font-bold text-brand-600">{activeExam.token || 'RACBT8'}</code>
-                  </span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={enteredToken}
-                  onChange={(e) => setEnteredToken(e.target.value)}
-                  placeholder={`Contoh: ${activeExam.token || 'RACBT8'}`}
-                  className="w-full p-3.5 bg-white border border-slate-300 rounded-xl text-sm font-mono font-bold uppercase tracking-widest focus:ring-2 focus:ring-brand-500 focus:outline-none"
-                />
-              </div>
+              {/* Locked Warning or Token Input Box */}
+              {isAttemptsLimitReached ? (
+                <div className="p-4 bg-rose-50 rounded-2xl border-2 border-rose-200 text-rose-900 space-y-2">
+                  <div className="flex items-center gap-2 font-black text-xs uppercase tracking-wider text-rose-800">
+                    <Lock className="w-4 h-4 text-rose-600" />
+                    <span>Batas Pengerjaan Maksimal Tercapai (2/2 Kali)</span>
+                  </div>
+                  <p className="text-xs text-rose-800 leading-relaxed">
+                    Akun Anda telah menyelesaikan paket soal <b>[{activeExam.packageCode}]</b> sebanyak <b>2 kali</b>. Untuk menjaga keadilan asesmen, paket soal ini tidak dapat dikerjakan kembali oleh akun Anda.
+                  </p>
+                  <div className="p-2.5 bg-white/80 rounded-xl border border-rose-200 text-xs font-bold text-slate-800 flex items-center justify-between">
+                    <span>Skor Tertinggi yang Diraih:</span>
+                    <span className="text-rose-700 text-sm font-black">
+                      {Math.max(...activeExamAttempts.map((s) => s.scorePercentage))}/100
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <KeyRound className="w-4 h-4 text-brand-600" />
+                      Masukkan Token Ujian
+                    </span>
+                    <span className="text-[11px] text-slate-400 font-normal normal-case">
+                      Token aktif: <code className="font-mono font-bold text-brand-600">{activeExam.token || 'RACBT8'}</code>
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={enteredToken}
+                    onChange={(e) => setEnteredToken(e.target.value)}
+                    placeholder={`Contoh: ${activeExam.token || 'RACBT8'}`}
+                    className="w-full p-3.5 bg-white border border-slate-300 rounded-xl text-sm font-mono font-bold uppercase tracking-widest focus:ring-2 focus:ring-brand-500 focus:outline-none"
+                  />
+                </div>
+              )}
 
               {tokenError && (
                 <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl flex items-center gap-2">
@@ -271,10 +366,26 @@ export default function StudentExamSelectionPage() {
               {/* Submit / Launch Button */}
               <button
                 type="submit"
-                className="w-full py-4 bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-700 hover:to-brand-600 text-white font-bold rounded-2xl shadow-lg shadow-brand-500/25 transition-all flex items-center justify-center gap-2 group text-sm"
+                disabled={isAttemptsLimitReached}
+                className={`w-full py-4 font-bold rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 group text-sm ${
+                  isAttemptsLimitReached
+                    ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
+                    : 'bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-700 hover:to-brand-600 text-white shadow-brand-500/25'
+                }`}
               >
-                <span>Mulai Mengerjakan Paket Ini</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                {isAttemptsLimitReached ? (
+                  <>
+                    <Lock className="w-4 h-4 text-slate-500" />
+                    <span>Paket Soal Terkunci (Limit 2x Habis)</span>
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      Mulai Mengerjakan ({activeExamAttempts.length === 0 ? 'Kesempatan ke-1' : 'Kesempatan ke-2 / Terakhir'})
+                    </span>
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  </>
+                )}
               </button>
             </form>
           </div>
@@ -298,14 +409,18 @@ export default function StudentExamSelectionPage() {
               <ul className="text-xs text-slate-600 space-y-3 leading-relaxed">
                 <li className="flex items-start gap-2.5 p-2.5 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="w-5 h-5 rounded-full bg-brand-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
-                  <span>Ujian wajib dikerjakan dalam mode <b>Layar Penuh (Fullscreen)</b>.</span>
+                  <span>Setiap paket soal hanya dapat dikerjakan maksimal <b>2 kali kesempatan</b>.</span>
                 </li>
                 <li className="flex items-start gap-2.5 p-2.5 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="w-5 h-5 rounded-full bg-brand-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
-                  <span>Sistem mendeteksi <b>perpindahan tab</b> dan mencatatnya sebagai pelanggaran.</span>
+                  <span>Ujian wajib dikerjakan dalam mode <b>Layar Penuh (Fullscreen)</b>.</span>
                 </li>
                 <li className="flex items-start gap-2.5 p-2.5 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="w-5 h-5 rounded-full bg-brand-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
+                  <span>Sistem mendeteksi <b>perpindahan tab</b> dan mencatatnya sebagai pelanggaran.</span>
+                </li>
+                <li className="flex items-start gap-2.5 p-2.5 bg-slate-50 rounded-xl border border-slate-100">
+                  <span className="w-5 h-5 rounded-full bg-brand-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">4</span>
                   <span>Setiap jawaban tersimpan <b>otomatis</b> seketika saat diklik.</span>
                 </li>
               </ul>

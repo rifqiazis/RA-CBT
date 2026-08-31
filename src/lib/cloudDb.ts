@@ -1,5 +1,5 @@
-import { Exam, StudentSubmission, StudentUser } from './types';
-import { INITIAL_EXAMS, INITIAL_STUDENTS, INITIAL_SUBMISSIONS } from './store';
+import { Exam, StudentSubmission, StudentUser, TeacherUser } from './types';
+import { INITIAL_EXAMS, INITIAL_STUDENTS, INITIAL_TEACHERS, INITIAL_SUBMISSIONS } from './store';
 
 const CLOUD_SYNC_URL = process.env.NEXT_PUBLIC_CLOUD_DB_URL || '';
 
@@ -7,7 +7,9 @@ export interface CloudDatabasePayload {
   exams: Exam[];
   activeExamId: string;
   students: StudentUser[];
+  teachers: TeacherUser[];
   submissions: StudentSubmission[];
+  version?: string;
   lastUpdated: string;
 }
 
@@ -35,10 +37,11 @@ export async function fetchFromCloudDatabase(): Promise<CloudDatabasePayload | n
     if (proxyRes.ok) {
       const proxyResult = await proxyRes.json();
       if (proxyResult.success && proxyResult.data && proxyResult.data.exams) {
-        const data = proxyResult.data;
+        const data: CloudDatabasePayload = proxyResult.data;
         if (typeof window !== 'undefined') {
           localStorage.setItem('cbt_all_exam_packages', JSON.stringify(data.exams));
           if (data.students) localStorage.setItem('cbt_master_students', JSON.stringify(data.students));
+          if (data.teachers) localStorage.setItem('cbt_master_teachers', JSON.stringify(data.teachers));
           if (data.submissions) localStorage.setItem('cbt_all_submissions', JSON.stringify(data.submissions));
           if (data.activeExamId) {
             const active = data.exams.find((e: Exam) => e.id === data.activeExamId) || data.exams[0];
@@ -64,11 +67,12 @@ export async function fetchFromCloudDatabase(): Promise<CloudDatabasePayload | n
         cache: 'no-store',
       });
       if (directRes.ok) {
-        const data = await directRes.json();
+        const data: CloudDatabasePayload = await directRes.json();
         if (data && data.exams) {
           if (typeof window !== 'undefined') {
             localStorage.setItem('cbt_all_exam_packages', JSON.stringify(data.exams));
             if (data.students) localStorage.setItem('cbt_master_students', JSON.stringify(data.students));
+            if (data.teachers) localStorage.setItem('cbt_master_teachers', JSON.stringify(data.teachers));
             if (data.submissions) localStorage.setItem('cbt_all_submissions', JSON.stringify(data.submissions));
           }
           return data;
@@ -134,6 +138,7 @@ export async function pushToCloudDatabase(
   try {
     let exams: Exam[] = INITIAL_EXAMS;
     let students: StudentUser[] = INITIAL_STUDENTS;
+    let teachers: TeacherUser[] = INITIAL_TEACHERS;
     let submissions: StudentSubmission[] = INITIAL_SUBMISSIONS;
     let activeExamId = INITIAL_EXAMS[0].id;
 
@@ -143,6 +148,9 @@ export async function pushToCloudDatabase(
 
       const rawStudents = localStorage.getItem('cbt_master_students');
       if (rawStudents) students = JSON.parse(rawStudents);
+
+      const rawTeachers = localStorage.getItem('cbt_master_teachers');
+      if (rawTeachers) teachers = JSON.parse(rawTeachers);
 
       const rawSubs = localStorage.getItem('cbt_all_submissions');
       if (rawSubs) submissions = JSON.parse(rawSubs);
@@ -155,7 +163,9 @@ export async function pushToCloudDatabase(
       exams,
       activeExamId,
       students,
+      teachers,
       submissions,
+      version: '2.0-scalable',
       lastUpdated: new Date().toISOString(),
     };
 
@@ -178,7 +188,7 @@ export async function pushToCloudDatabase(
       }
       return {
         success: true,
-        message: proxyResult.message || 'Semua data paket soal, siswa, dan nilai berhasil disimpan ke Google Cloud Database!',
+        message: proxyResult.message || 'Semua data paket soal, guru, siswa, dan nilai berhasil disimpan ke Google Cloud Database!',
       };
     } else if (proxyResult?.error) {
       throw new Error(proxyResult.error);
@@ -198,7 +208,7 @@ export async function pushToCloudDatabase(
 
       return {
         success: true,
-        message: 'Semua paket soal, data siswa, dan nilai berhasil disimpan permanen ke Google Cloud Database!',
+        message: 'Semua paket soal, data guru, siswa, dan nilai berhasil disimpan permanen ke Google Cloud Database!',
       };
     }
 

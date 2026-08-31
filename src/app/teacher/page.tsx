@@ -494,6 +494,14 @@ export default function TeacherDashboardPage() {
             </button>
 
             <button
+              onClick={() => router.push('/teacher/teachers')}
+              className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-2xl text-xs font-bold transition border border-slate-200 shadow-sm flex items-center gap-1.5"
+            >
+              <GraduationCap className="w-4 h-4 text-rose-600" />
+              <span>Data Guru</span>
+            </button>
+
+            <button
               onClick={() => router.push(`/teacher/analytics/${activeExam.id}`)}
               className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-xs font-bold transition shadow-sm flex items-center gap-1.5"
             >
