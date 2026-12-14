@@ -162,7 +162,7 @@ create table if not exists public.question_banks (
   created_at timestamptz not null default now(),
   unique (id, school_id),
   foreign key (subject_id, school_id)
-    references public.subjects(id, school_id) on delete set null
+    references public.subjects(id, school_id) on delete restrict
 );
 
 create table if not exists public.questions (
@@ -183,9 +183,9 @@ create table if not exists public.questions (
   updated_at timestamptz not null default now(),
   unique (id, school_id),
   foreign key (question_bank_id, school_id)
-    references public.question_banks(id, school_id) on delete set null,
+    references public.question_banks(id, school_id) on delete restrict,
   foreign key (subject_id, school_id)
-    references public.subjects(id, school_id) on delete set null
+    references public.subjects(id, school_id) on delete restrict
 );
 
 create table if not exists public.question_options (
@@ -243,7 +243,7 @@ create table if not exists public.exams (
   foreign key (academic_year_id, school_id)
     references public.academic_years(id, school_id) on delete restrict,
   foreign key (subject_id, school_id)
-    references public.subjects(id, school_id) on delete set null,
+    references public.subjects(id, school_id) on delete restrict,
   check (ends_at is null or starts_at is null or ends_at > starts_at)
 );
 
