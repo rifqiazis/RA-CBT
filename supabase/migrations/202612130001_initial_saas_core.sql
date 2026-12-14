@@ -1030,4 +1030,33 @@ using (
 -- Audit log inserts and payment/subscription mutations are server-only.
 -- The service_role key must never be shipped to browser code.
 
+-- Create a profile automatically when a Supabase Auth user is created.
+-- Profile data is minimal; role and school membership are assigned separately.
+create or replace function private.handle_new_auth_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  insert into public.profiles (id, full_name)
+  values (
+    new.id,
+    coalesce(
+      nullif(new.raw_user_meta_data ->> 'full_name', ''),
+      nullif(new.email, ''),
+      'Pengguna RA-CBT'
+    )
+  )
+  on conflict (id) do nothing;
+
+  return new;
+end;
+$;
+
+drop trigger if exists on_auth_user_created_profile on auth.users;
+create trigger on_auth_user_created_profile
+after insert on auth.users
+for each row execute function private.handle_new_auth_user();
+
 commit;
