@@ -1,45 +1,55 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useParams } from 'next/navigation';
 import {
-  BarChart3,
-  ArrowLeft,
-  FileSpreadsheet,
   AlertTriangle,
-  CheckCircle2,
-  HelpCircle,
-  Sparkles,
-  PieChart,
-  Layers,
+  BarChart3,
+  FileSpreadsheet,
   Filter,
-  Download,
-  Share2,
+  Sparkles,
+  Users,
 } from 'lucide-react';
 
-import { Exam, StudentSubmission, ExamPsychometricSummary } from '@/lib/types';
+import type { Exam, ExamPsychometricSummary, StudentSubmission } from '@/lib/types';
 import { INITIAL_EXAM, INITIAL_SUBMISSIONS } from '@/lib/store';
 import { analyzeExamPsychometrics } from '@/lib/analytics';
-import { formatItemAnalysisForSheet } from '@/lib/googleSheets';
 import { DistractorChart } from '@/components/DistractorChart';
 import { GoogleSheetsSyncModal } from '@/components/GoogleSheetsSyncModal';
+import { TeacherWorkspaceShell } from '@/components/teacher/TeacherWorkspaceShell';
+import { PageHeader, StatCard, StatusBadge } from '@/components/ui';
+
+type ItemFilterKey = 'semua' | 'peringatan' | 'sulit' | 'jelek';
 
 export default function PsychometricAnalyticsPage() {
   const params = useParams();
-  const router = useRouter();
   const examId = params?.id as string;
 
   const [exam, setExam] = useState<Exam>(INITIAL_EXAM);
   const [submissions, setSubmissions] = useState<StudentSubmission[]>(INITIAL_SUBMISSIONS);
-  const [selectedFilter, setSelectedFilter] = useState<'semua' | 'peringatan' | 'sulit' | 'jelek'>('semua');
+  const [selectedFilter, setSelectedFilter] = useState<ItemFilterKey>('semua');
   const [isSheetsModalOpen, setIsSheetsModalOpen] = useState(false);
 
   useEffect(() => {
+    const savedAll = localStorage.getItem('cbt_all_exam_packages');
+    if (savedAll && examId) {
+      try {
+        const pkgs: Exam[] = JSON.parse(savedAll);
+        const matched = pkgs.find((p) => p.id === examId);
+        if (matched) {
+          setExam(matched);
+        }
+      } catch {}
+    }
+
     const savedExam = localStorage.getItem('cbt_active_exam');
     if (savedExam) {
       try {
-        setExam(JSON.parse(savedExam));
-      } catch (e) {}
+        const parsed: Exam = JSON.parse(savedExam);
+        if (!examId || parsed.id === examId) {
+          setExam(parsed);
+        }
+      } catch {}
     }
 
     const savedSubs = localStorage.getItem('cbt_all_submissions');
@@ -49,15 +59,14 @@ export default function PsychometricAnalyticsPage() {
         if (Array.isArray(parsed) && parsed.length > 0) {
           setSubmissions(parsed);
         }
-      } catch (e) {}
+      } catch {}
     }
-  }, []);
+  }, [examId]);
 
   const summary: ExamPsychometricSummary = useMemo(() => {
     return analyzeExamPsychometrics(exam, submissions);
   }, [exam, submissions]);
 
-  // Filter items
   const filteredItems = useMemo(() => {
     if (selectedFilter === 'peringatan') {
       return summary.items.filter((it) => it.distractorAlerts.length > 0);
@@ -72,151 +81,127 @@ export default function PsychometricAnalyticsPage() {
   }, [summary, selectedFilter]);
 
   return (
-    <div className="min-h-screen bg-slate-100 p-4 sm:p-6 md:p-10">
-      <div className="max-w-6xl mx-auto space-y-6">
-        {/* Top Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
-          <div className="flex items-center gap-3">
+    <TeacherWorkspaceShell
+      activePath="/teacher"
+      workspaceTitle="Analisis Psikometrik Butir Soal"
+      breadcrumbs={[
+        { label: 'Teacher', href: '/teacher' },
+        { label: `Psikometrik ${exam.packageCode}` },
+      ]}
+    >
+      <div className="space-y-6">
+        <PageHeader
+          eyebrow={`Classical Test Theory · ${exam.packageCode}`}
+          title="Analisis Evaluasi Butir Soal"
+          description="Kalkulasi otomatis Indeks Kesukaran (P), Daya Pembeda (D), dan efektivitas opsi pengecoh berdasarkan respons peserta."
+          badges={<StatusBadge tone="info" label={exam.subject} />}
+          actions={
             <button
-              onClick={() => router.push('/teacher')}
-              className="p-2.5 bg-white hover:bg-slate-50 text-slate-700 rounded-2xl border border-slate-200 shadow-sm transition"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-            <div className="w-11 h-11 bg-brand-600 text-white rounded-2xl flex items-center justify-center shadow-md shadow-brand-500/20">
-              <BarChart3 className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-extrabold text-slate-900">
-                Analisis Evaluasi Butir Soal (Psychometrics)
-              </h1>
-              <p className="text-xs text-slate-500">
-                Kalkulasi otomatis Indeks Kesukaran (P), Daya Pembeda (D), dan Efektivitas Pengecoh
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
+              type="button"
               onClick={() => setIsSheetsModalOpen(true)}
-              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl text-xs font-bold transition shadow-md flex items-center gap-2"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700"
             >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>Sinkron ke Tab Google Sheets Baru</span>
+              <FileSpreadsheet className="h-4 w-4" />
+              <span>Ekspor ke Google Sheets</span>
             </button>
-          </div>
-        </div>
+          }
+        />
 
-        {/* Global Evaluation Metrics */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="p-5 bg-white rounded-3xl border border-slate-200/90 shadow-sm">
-            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Sampel Analisis
-            </div>
-            <div className="text-3xl font-black text-slate-900 mt-1">
-              {summary.totalSubmissions} Siswa
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">
-              {summary.items.length} Butir Soal Dianalisis
-            </p>
-          </div>
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Sampel Analisis"
+            value={`${summary.totalSubmissions} Siswa`}
+            description={`${summary.items.length} butir soal dianalisis`}
+            icon={Users}
+            tone="navy"
+          />
+          <StatCard
+            label="Distribusi Kesukaran"
+            value={`${summary.difficultyDistribution.sedang} Ideal`}
+            description={`${summary.difficultyDistribution.mudah} Mudah · ${summary.difficultyDistribution.sulit} Sulit`}
+            icon={BarChart3}
+            tone="sky"
+          />
+          <StatCard
+            label="Daya Pembeda Baik"
+            value={
+              summary.discriminationDistribution.sangatBaik +
+              summary.discriminationDistribution.baik
+            }
+            description={`${summary.discriminationDistribution.jelek} butir perlu revisi`}
+            tone="emerald"
+          />
+          <StatCard
+            label="Peringatan Pengecoh"
+            value={`${summary.alertsCount} Isu`}
+            description="Opsi 0% terpilih atau mengecoh kelompok atas"
+            icon={AlertTriangle}
+            tone="amber"
+          />
+        </section>
 
-          <div className="p-5 bg-white rounded-3xl border border-slate-200/90 shadow-sm">
-            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Distribusi Kesukaran
-            </div>
-            <div className="flex items-center gap-2 mt-2">
-              <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-xl text-xs font-black">
-                {summary.difficultyDistribution.mudah} Mudah
-              </span>
-              <span className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-xl text-xs font-black">
-                {summary.difficultyDistribution.sedang} Sedang
-              </span>
-              <span className="px-2.5 py-1 bg-rose-100 text-rose-800 rounded-xl text-xs font-black">
-                {summary.difficultyDistribution.sulit} Sulit
-              </span>
-            </div>
-          </div>
-
-          <div className="p-5 bg-white rounded-3xl border border-slate-200/90 shadow-sm">
-            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Daya Pembeda
-            </div>
-            <div className="flex items-center gap-2 mt-2">
-              <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-xl text-xs font-black">
-                {summary.discriminationDistribution.sangatBaik + summary.discriminationDistribution.baik} Baik
-              </span>
-              <span className="px-2.5 py-1 bg-rose-100 text-rose-800 rounded-xl text-xs font-black">
-                {summary.discriminationDistribution.jelek} Revisi
-              </span>
-            </div>
+        <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-950 p-5 text-white shadow-sm sm:p-6">
+          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-sky-400">
+            <Sparkles className="h-4 w-4" />
+            <span>Panduan Interpretasi Psikometrik CBT</span>
           </div>
 
-          <div className="p-5 bg-white rounded-3xl border border-slate-200/90 shadow-sm">
-            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Peringatan Pengecoh
-            </div>
-            <div className="text-3xl font-black text-amber-600 mt-1">
-              {summary.alertsCount} Isu
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">
-              0% Terpilih / Ambigu
-            </p>
-          </div>
-        </div>
-
-        {/* Methodology Educational Guide */}
-        <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-7 shadow-xl space-y-3">
-          <div className="flex items-center gap-2 text-brand-400 text-xs font-bold uppercase tracking-wider">
-            <Sparkles className="w-4 h-4" />
-            <span>Dasar Teori Psikometrik CBT (Classical Test Theory)</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-slate-300">
-            <div className="p-3 bg-slate-800/80 rounded-2xl border border-slate-700">
-              <p className="font-bold text-white mb-1">1. Indeks Kesukaran (P)</p>
-              <p className="text-slate-400 leading-relaxed">
-                P $\ge 0.70$ (Mudah), $0.30 - 0.70$ (Sedang/Ideal), &lt; $0.30$ (Sulit). Soal ideal memiliki nilai P mendekati 0.50.
+          <div className="grid grid-cols-1 gap-3 text-xs text-slate-300 sm:grid-cols-3">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5">
+              <p className="mb-1 font-bold text-white">1. Indeks Kesukaran (P)</p>
+              <p className="leading-relaxed text-slate-400">
+                P ≥ 0.70 (Mudah), 0.30–0.70 (Sedang/Ideal), &lt; 0.30 (Sulit). Nilai ideal
+                mendekati 0.50.
               </p>
             </div>
 
-            <div className="p-3 bg-slate-800/80 rounded-2xl border border-slate-700">
-              <p className="font-bold text-white mb-1">2. Daya Pembeda (D)</p>
-              <p className="text-slate-400 leading-relaxed">
-                Membandingkan $27\%$ siswa peringkat atas vs $27\%$ siswa peringkat bawah. Nilai $D \ge 0.30$ menandakan soal bermutu baik.
+            <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5">
+              <p className="mb-1 font-bold text-white">2. Daya Pembeda (D)</p>
+              <p className="leading-relaxed text-slate-400">
+                Membandingkan 27% kelompok skor atas vs 27% kelompok bawah. D ≥ 0.30
+                menandakan butir soal bermutu baik.
               </p>
             </div>
 
-            <div className="p-3 bg-slate-800/80 rounded-2xl border border-slate-700">
-              <p className="font-bold text-white mb-1">3. Efektivitas Pengecoh</p>
-              <p className="text-slate-400 leading-relaxed">
-                Pengecoh yang baik dipilih minimal $5\%$ peserta. Pengecoh yang dipilih lebih banyak oleh kelompok atas perlu direvisi.
+            <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5">
+              <p className="mb-1 font-bold text-white">3. Efektivitas Pengecoh</p>
+              <p className="leading-relaxed text-slate-400">
+                Opsi pengecoh efektif dipilih minimal 5% peserta dan tidak lebih banyak
+                dipilih oleh kelompok atas dibanding kunci.
               </p>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Filter Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-3xl border border-slate-200/90 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-slate-500" />
+            <Filter className="h-4 w-4 text-slate-500" />
             <span className="text-xs font-bold text-slate-700">Filter Butir Soal:</span>
           </div>
 
           <div className="flex flex-wrap gap-2 text-xs">
-            {[
-              { id: 'semua', label: `Semua Soal (${summary.items.length})` },
-              { id: 'peringatan', label: `Perlu Perhatian (${summary.alertsCount})` },
-              { id: 'sulit', label: `Soal Sulit (${summary.difficultyDistribution.sulit})` },
-              { id: 'jelek', label: `Daya Beda Jelek (${summary.discriminationDistribution.jelek})` },
-            ].map((f) => (
+            {(
+              [
+                { id: 'semua', label: `Semua Soal (${summary.items.length})` },
+                { id: 'peringatan', label: `Perlu Perhatian (${summary.alertsCount})` },
+                {
+                  id: 'sulit',
+                  label: `Soal Sulit (${summary.difficultyDistribution.sulit})`,
+                },
+                {
+                  id: 'jelek',
+                  label: `Daya Beda Jelek (${summary.discriminationDistribution.jelek})`,
+                },
+              ] as const
+            ).map((f) => (
               <button
                 key={f.id}
-                onClick={() => setSelectedFilter(f.id as any)}
-                className={`px-3.5 py-1.5 rounded-xl font-bold transition ${
+                type="button"
+                onClick={() => setSelectedFilter(f.id)}
+                className={`min-h-[36px] rounded-xl px-3.5 py-1.5 font-bold transition ${
                   selectedFilter === f.id
-                    ? 'bg-slate-900 text-white shadow-sm'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                    ? 'bg-slate-950 text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
                 {f.label}
@@ -225,7 +210,6 @@ export default function PsychometricAnalyticsPage() {
           </div>
         </div>
 
-        {/* Item-by-Item Evaluation Cards */}
         <div className="space-y-4">
           {filteredItems.map((item) => (
             <DistractorChart key={item.questionId} item={item} />
@@ -233,7 +217,6 @@ export default function PsychometricAnalyticsPage() {
         </div>
       </div>
 
-      {/* Google Sheets Sync Modal */}
       <GoogleSheetsSyncModal
         isOpen={isSheetsModalOpen}
         onClose={() => setIsSheetsModalOpen(false)}
@@ -241,6 +224,6 @@ export default function PsychometricAnalyticsPage() {
         submissions={submissions}
         summary={summary}
       />
-    </div>
+    </TeacherWorkspaceShell>
   );
 }

@@ -1,41 +1,93 @@
-import { AuthSession, StudentUser, TeacherUser } from './types';
-import { INITIAL_STUDENTS, INITIAL_TEACHERS } from './store';
+import type { AuthSession, StaffRole, StudentUser, TeacherUser } from './types';
+import { DEFAULT_SCHOOL_A, INITIAL_STUDENTS, INITIAL_TEACHERS } from './store';
 import { fetchFromCloudDatabase } from './cloudDb';
 
 const AUTH_STORAGE_KEY = 'cbt_auth_session';
 const STUDENTS_STORAGE_KEY = 'cbt_master_students';
 const TEACHERS_STORAGE_KEY = 'cbt_master_teachers';
 
+export function getRoleDestinationPath(
+  role: 'murid' | StaffRole | string | undefined
+): string {
+  switch (role) {
+    case 'murid':
+      return '/student';
+    case 'proktor':
+      return '/proctor';
+    case 'school_admin':
+      return '/school';
+    case 'admin':
+    case 'guru':
+    default:
+      return '/teacher';
+  }
+}
+
+function normalizeStaffRecord(t: TeacherUser): TeacherUser {
+  return {
+    ...t,
+    schoolId: t.schoolId || DEFAULT_SCHOOL_A.id,
+    schoolCode: t.schoolCode || DEFAULT_SCHOOL_A.code,
+    schoolName: t.schoolName || DEFAULT_SCHOOL_A.name,
+  };
+}
+
+function normalizeStudentRecord(s: StudentUser): StudentUser {
+  return {
+    ...s,
+    schoolId: s.schoolId || DEFAULT_SCHOOL_A.id,
+    schoolCode: s.schoolCode || DEFAULT_SCHOOL_A.code,
+    schoolName: s.schoolName || DEFAULT_SCHOOL_A.name,
+  };
+}
+
 export function getStoredStudents(): StudentUser[] {
-  if (typeof window === 'undefined') return INITIAL_STUDENTS;
+  if (typeof window === 'undefined') return INITIAL_STUDENTS.map(normalizeStudentRecord);
   const raw = localStorage.getItem(STUDENTS_STORAGE_KEY);
   if (raw) {
     try {
-      return JSON.parse(raw);
-    } catch (e) {}
+      const parsed: StudentUser[] = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map(normalizeStudentRecord);
+      }
+    } catch {}
   }
-  return INITIAL_STUDENTS;
+  return INITIAL_STUDENTS.map(normalizeStudentRecord);
 }
 
 export function saveStoredStudents(students: StudentUser[]): void {
   if (typeof window === 'undefined') return;
-  localStorage.setItem(STUDENTS_STORAGE_KEY, JSON.stringify(students));
+  localStorage.setItem(
+    STUDENTS_STORAGE_KEY,
+    JSON.stringify(students.map(normalizeStudentRecord))
+  );
 }
 
 export function getStoredTeachers(): TeacherUser[] {
-  if (typeof window === 'undefined') return INITIAL_TEACHERS;
+  if (typeof window === 'undefined') return INITIAL_TEACHERS.map(normalizeStaffRecord);
   const raw = localStorage.getItem(TEACHERS_STORAGE_KEY);
   if (raw) {
     try {
-      return JSON.parse(raw);
-    } catch (e) {}
+      const parsed: TeacherUser[] = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        // Merge any newly introduced built-in roles (e.g., proktor) not yet in cached array
+        const existingUsernames = new Set(parsed.map((t) => t.username.toLowerCase()));
+        const missingDefaults = INITIAL_TEACHERS.filter(
+          (t) => !existingUsernames.has(t.username.toLowerCase())
+        );
+        return [...parsed, ...missingDefaults].map(normalizeStaffRecord);
+      }
+    } catch {}
   }
-  return INITIAL_TEACHERS;
+  return INITIAL_TEACHERS.map(normalizeStaffRecord);
 }
 
 export function saveStoredTeachers(teachers: TeacherUser[]): void {
   if (typeof window === 'undefined') return;
-  localStorage.setItem(TEACHERS_STORAGE_KEY, JSON.stringify(teachers));
+  localStorage.setItem(
+    TEACHERS_STORAGE_KEY,
+    JSON.stringify(teachers.map(normalizeStaffRecord))
+  );
 }
 
 /**
@@ -249,12 +301,42 @@ export async function loginTeacherAsync(
 
   if (typeof window !== 'undefined') {
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+    document.cookie = `cbt_role=${encodeURIComponent(teacher.role)}; path=/; max-age=43200; SameSite=Lax`;
+    document.cookie = `cbt_school_id=${encodeURIComponent(teacher.schoolId || DEFAULT_SCHOOL_A.id)}; path=/; max-age=43200; SameSite=Lax`;
   }
 
   return {
     success: true,
     message: `Selamat datang, ${teacher.name}!`,
     session,
+  };
+}
+
+/**
+ * Role-checked staff authentication for Teacher, Proctor, or School Admin tabs.
+ */
+export async function loginStaffWithRoleAsync(
+  usernameOrNip: string,
+  password: string,
+  allowedRoles: StaffRole[]
+): Promise<{ success: boolean; message: string; session?: AuthSession; redirectTo?: string }> {
+  const result = await loginTeacherAsync(usernameOrNip, password);
+  if (!result.success || !result.session) {
+    return result;
+  }
+
+  const userRole = result.session.user.role as StaffRole;
+  if (!allowedRoles.includes(userRole)) {
+    logout();
+    return {
+      success: false,
+      message: `Akun ini terdaftar dengan peran "${userRole.replace('_', ' ')}", bukan portal yang dipilih. Gunakan tab peran yang sesuai.`,
+    };
+  }
+
+  return {
+    ...result,
+    redirectTo: getRoleDestinationPath(userRole),
   };
 }
 
@@ -337,4 +419,6 @@ export function logout(): void {
   if (typeof window === 'undefined') return;
   localStorage.removeItem(AUTH_STORAGE_KEY);
   localStorage.removeItem('cbt_student_session');
+  document.cookie = 'cbt_role=; path=/; max-age=0; SameSite=Lax';
+  document.cookie = 'cbt_school_id=; path=/; max-age=0; SameSite=Lax';
 }

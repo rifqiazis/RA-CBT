@@ -1,9 +1,24 @@
-import { Exam, StudentSubmission, StudentHistoryRecord, StudentUser, TeacherUser } from './types';
+import type { Exam, StudentSubmission, StudentHistoryRecord, StudentUser, TeacherUser } from './types';
+
+export const DEFAULT_SCHOOL_A = {
+  id: 'aaaa0000-0000-4000-8000-000000000001',
+  code: 'SMPN1-BDG',
+  name: 'SMP Negeri 1 Nusantara',
+} as const;
+
+export const DEFAULT_SCHOOL_B = {
+  id: 'bbbb0000-0000-4000-8000-000000000002',
+  code: 'SMAN2-SBY',
+  name: 'SMA Harapan Surabaya',
+} as const;
 
 // Registered Master Students Database
 export const INITIAL_STUDENTS: StudentUser[] = [
   {
     id: 'stu-01',
+    schoolId: DEFAULT_SCHOOL_A.id,
+    schoolCode: DEFAULT_SCHOOL_A.code,
+    schoolName: DEFAULT_SCHOOL_A.name,
     nisn: '0081234001',
     name: 'Ahmad Raihan Pratama',
     className: 'VIII-A',
@@ -13,6 +28,9 @@ export const INITIAL_STUDENTS: StudentUser[] = [
   },
   {
     id: 'stu-02',
+    schoolId: DEFAULT_SCHOOL_A.id,
+    schoolCode: DEFAULT_SCHOOL_A.code,
+    schoolName: DEFAULT_SCHOOL_A.name,
     nisn: '0081234002',
     name: 'Siti Nur Aisyah',
     className: 'VIII-A',
@@ -22,6 +40,9 @@ export const INITIAL_STUDENTS: StudentUser[] = [
   },
   {
     id: 'stu-03',
+    schoolId: DEFAULT_SCHOOL_A.id,
+    schoolCode: DEFAULT_SCHOOL_A.code,
+    schoolName: DEFAULT_SCHOOL_A.name,
     nisn: '0081234003',
     name: 'Fajar Pratama Wijaya',
     className: 'VIII-B',
@@ -31,6 +52,9 @@ export const INITIAL_STUDENTS: StudentUser[] = [
   },
   {
     id: 'stu-04',
+    schoolId: DEFAULT_SCHOOL_A.id,
+    schoolCode: DEFAULT_SCHOOL_A.code,
+    schoolName: DEFAULT_SCHOOL_A.name,
     nisn: '0081234004',
     name: 'Zahra Putri Kirana',
     className: 'VIII-A',
@@ -40,6 +64,9 @@ export const INITIAL_STUDENTS: StudentUser[] = [
   },
   {
     id: 'stu-05',
+    schoolId: DEFAULT_SCHOOL_A.id,
+    schoolCode: DEFAULT_SCHOOL_A.code,
+    schoolName: DEFAULT_SCHOOL_A.name,
     nisn: '0081234005',
     name: 'Dimas Bagas Nugroho',
     className: 'VIII-B',
@@ -49,6 +76,9 @@ export const INITIAL_STUDENTS: StudentUser[] = [
   },
   {
     id: 'stu-06',
+    schoolId: DEFAULT_SCHOOL_A.id,
+    schoolCode: DEFAULT_SCHOOL_A.code,
+    schoolName: DEFAULT_SCHOOL_A.name,
     nisn: '0081234006',
     name: 'Budi Santoso',
     className: 'VIII-A',
@@ -58,6 +88,9 @@ export const INITIAL_STUDENTS: StudentUser[] = [
   },
   {
     id: 'stu-07',
+    schoolId: DEFAULT_SCHOOL_A.id,
+    schoolCode: DEFAULT_SCHOOL_A.code,
+    schoolName: DEFAULT_SCHOOL_A.name,
     nisn: '0081234007',
     name: 'Rani Maulida',
     className: 'VIII-B',
@@ -67,10 +100,13 @@ export const INITIAL_STUDENTS: StudentUser[] = [
   },
 ];
 
-// Registered Teachers / Administrators
+// Registered Teachers / Proctors / School Administrators
 export const INITIAL_TEACHERS: TeacherUser[] = [
   {
     id: 'tch-01',
+    schoolId: DEFAULT_SCHOOL_A.id,
+    schoolCode: DEFAULT_SCHOOL_A.code,
+    schoolName: DEFAULT_SCHOOL_A.name,
     nip: '198801012015011001',
     name: 'Dra. Nurul Hidayah, M.Pd',
     username: 'guru',
@@ -82,17 +118,23 @@ export const INITIAL_TEACHERS: TeacherUser[] = [
   },
   {
     id: 'tch-02',
+    schoolId: DEFAULT_SCHOOL_A.id,
+    schoolCode: DEFAULT_SCHOOL_A.code,
+    schoolName: DEFAULT_SCHOOL_A.name,
     nip: '198505122010011002',
-    name: 'Administrator CBT RA',
+    name: 'Drs. Hendra Kusuma, M.M',
     username: 'admin',
     password: 'admin123',
-    subject: 'Semua Mapel',
-    role: 'admin',
+    subject: 'Manajemen Sekolah',
+    role: 'school_admin',
     isActive: true,
     createdAt: '2026-08-01T08:00:00Z',
   },
   {
     id: 'tch-03',
+    schoolId: DEFAULT_SCHOOL_A.id,
+    schoolCode: DEFAULT_SCHOOL_A.code,
+    schoolName: DEFAULT_SCHOOL_A.name,
     nip: '199203152019031005',
     name: 'Ahmad Syaifullah, S.Kom',
     username: 'guru_syaifullah',
@@ -104,12 +146,43 @@ export const INITIAL_TEACHERS: TeacherUser[] = [
   },
   {
     id: 'tch-04',
+    schoolId: DEFAULT_SCHOOL_A.id,
+    schoolCode: DEFAULT_SCHOOL_A.code,
+    schoolName: DEFAULT_SCHOOL_A.name,
     nip: '199008212017082003',
     name: 'Siti Rahmawati, S.Pd',
     username: 'guru_rahma',
     password: 'password123',
     subject: 'Ilmu Pengetahuan Alam',
     role: 'guru',
+    isActive: true,
+    createdAt: '2026-08-01T08:00:00Z',
+  },
+  {
+    id: 'prc-01',
+    schoolId: DEFAULT_SCHOOL_A.id,
+    schoolCode: DEFAULT_SCHOOL_A.code,
+    schoolName: DEFAULT_SCHOOL_A.name,
+    nip: '199407112021011008',
+    name: 'Andi Pratama, S.Kom',
+    username: 'proktor',
+    password: 'password123',
+    subject: 'Ruang Lab CBT 1 & 2',
+    role: 'proktor',
+    isActive: true,
+    createdAt: '2026-08-01T08:00:00Z',
+  },
+  {
+    id: 'prc-02',
+    schoolId: DEFAULT_SCHOOL_B.id,
+    schoolCode: DEFAULT_SCHOOL_B.code,
+    schoolName: DEFAULT_SCHOOL_B.name,
+    nip: '199301192020022004',
+    name: 'Rina Lestari, S.T',
+    username: 'proktor_sman2',
+    password: 'password123',
+    subject: 'Ruang Ujian SMAN 2',
+    role: 'proktor',
     isActive: true,
     createdAt: '2026-08-01T08:00:00Z',
   },

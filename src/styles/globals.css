@@ -6,31 +6,78 @@
 
 :root {
   --foreground-rgb: 15, 23, 42;
-  --background-start-rgb: 248, 250, 252;
-  --background-end-rgb: 241, 245, 249;
+  --background-rgb: 248, 250, 252;
+  --target-size: 24px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+html {
+  scroll-padding-top: 4.5rem;
+  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
 }
 
 body {
   color: rgb(var(--foreground-rgb));
-  background: linear-gradient(
-      to bottom,
-      rgb(var(--background-start-rgb)),
-      rgb(var(--background-end-rgb))
-    );
+  background-color: rgb(var(--background-rgb));
   min-height: 100vh;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+img,
+video {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
+
+/* Examination-only selection lockdown (never applied globally to dashboards/forms) */
+.exam-lockdown-surface {
   user-select: none;
   -webkit-user-select: none;
 }
 
-/* Custom friendly scrollbar */
+/* Native <dialog> modal scroll containment & backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(15 23 42 / 0.55);
+  backdrop-filter: blur(3px);
+}
+
+/* Safe-area bottom bar helper for mobile smartphones */
+.safe-area-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+}
+
+/* Custom subtle scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #f8fafc;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -42,14 +89,20 @@ body {
   background: #94a3b8;
 }
 
-/* LaTeX KaTeX custom overrides for clean middle-school readability */
+/* Responsive KaTeX mathematical formulas */
 .katex {
-  font-size: 1.1em;
+  font-size: 1.06em;
   font-weight: 500;
 }
 
+.katex-content {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
 .katex-display {
-  margin: 0.75em 0 !important;
+  margin: 0.65em 0 !important;
+  max-inline-size: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   padding: 0.25rem 0;

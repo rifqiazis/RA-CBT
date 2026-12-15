@@ -1,16 +1,17 @@
 'use client';
 
 import React from 'react';
-import { CheckCircle2, HelpCircle, Circle, LayoutGrid } from 'lucide-react';
-import { Question, StudentAnswer } from '../lib/types';
+import { LayoutGrid } from 'lucide-react';
+import type { StudentAnswer } from '@/lib/types';
 
-interface QuestionPaletteProps {
-  questions: Question[];
+export interface QuestionPaletteProps {
+  questions: Array<{ id: string }>;
   currentIndex: number;
   answers: Record<string, StudentAnswer>;
   onSelectIndex: (index: number) => void;
   isOpen: boolean;
   onClose?: () => void;
+  compact?: boolean;
 }
 
 export const QuestionPalette: React.FC<QuestionPaletteProps> = ({
@@ -20,85 +21,103 @@ export const QuestionPalette: React.FC<QuestionPaletteProps> = ({
   onSelectIndex,
   isOpen,
   onClose,
+  compact = false,
 }) => {
+  if (!isOpen) return null;
+
   const answeredCount = questions.filter(
     (q) => answers[q.id]?.selectedOptionId && !answers[q.id]?.isDoubt
   ).length;
-
   const doubtCount = questions.filter(
-    (q) => answers[q.id]?.selectedOptionId && answers[q.id]?.isDoubt
+    (q) => Boolean(answers[q.id]?.isDoubt)
   ).length;
-
-  const unansweredCount = questions.length - answeredCount - doubtCount;
-
-  if (!isOpen) return null;
+  const unansweredCount = Math.max(
+    0,
+    questions.length - answeredCount - doubtCount
+  );
 
   return (
-    <div className="bg-white/95 backdrop-blur-md rounded-3xl p-5 border border-slate-200/80 shadow-xl flex flex-col gap-4">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-        <div className="flex items-center gap-2">
-          <div className="p-2 bg-brand-50 text-brand-600 rounded-xl">
-            <LayoutGrid className="w-5 h-5" />
+    <div
+      className={
+        compact
+          ? 'flex flex-col gap-3.5'
+          : 'flex flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5'
+      }
+    >
+      {!compact && (
+        <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+            <LayoutGrid aria-hidden="true" className="h-4 w-4" />
           </div>
           <div>
-            <h4 className="font-bold text-slate-800 text-sm">Daftar Nomor Soal</h4>
-            <p className="text-xs text-slate-500">Klik nomor untuk melompat ke soal</p>
+            <h2 className="text-xs font-extrabold text-slate-900">
+              Navigasi Nomor Soal
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              Pilih nomor untuk berpindah cepat
+            </p>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Legend */}
-      <div className="grid grid-cols-3 gap-2 text-xs bg-slate-50 p-2.5 rounded-2xl border border-slate-100">
+      {/* Status Legend */}
+      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-100 bg-slate-50 p-2 text-[11px] font-semibold">
         <div className="flex items-center gap-1.5 text-slate-700">
-          <span className="w-3.5 h-3.5 rounded-md bg-emerald-500 shadow-sm shrink-0" />
+          <span className="h-3 w-3 shrink-0 rounded bg-emerald-600" />
           <span className="truncate">Dijawab ({answeredCount})</span>
         </div>
         <div className="flex items-center gap-1.5 text-slate-700">
-          <span className="w-3.5 h-3.5 rounded-md bg-amber-400 shadow-sm shrink-0" />
+          <span className="h-3 w-3 shrink-0 rounded bg-amber-400" />
           <span className="truncate">Ragu ({doubtCount})</span>
         </div>
         <div className="flex items-center gap-1.5 text-slate-700">
-          <span className="w-3.5 h-3.5 rounded-md bg-slate-200 border border-slate-300 shrink-0" />
+          <span className="h-3 w-3 shrink-0 rounded border border-slate-300 bg-white" />
           <span className="truncate">Kosong ({unansweredCount})</span>
         </div>
       </div>
 
-      {/* Number Grid */}
-      <div className="grid grid-cols-5 sm:grid-cols-4 md:grid-cols-5 gap-2.5 max-h-[320px] overflow-y-auto pr-1">
+      {/* Touch-friendly 44px minimum grid */}
+      <div
+        role="group"
+        aria-label="Daftar nomor soal"
+        className="grid max-h-[340px] grid-cols-5 gap-2 overflow-y-auto p-0.5 sm:grid-cols-6 lg:grid-cols-5"
+      >
         {questions.map((q, idx) => {
           const answer = answers[q.id];
           const hasAnswer = Boolean(answer?.selectedOptionId);
           const isDoubt = Boolean(answer?.isDoubt);
           const isCurrent = currentIndex === idx;
 
-          let btnClass = 'bg-white border-2 border-slate-200 text-slate-700 hover:border-brand-400';
-
-          if (hasAnswer && isDoubt) {
-            btnClass = 'bg-amber-400 text-amber-950 font-bold border-amber-500 shadow-sm';
+          let toneClass =
+            'border-slate-200 bg-white text-slate-700 hover:border-slate-400';
+          if (isDoubt) {
+            toneClass = 'border-amber-500 bg-amber-400 font-extrabold text-amber-950';
           } else if (hasAnswer) {
-            btnClass = 'bg-emerald-500 text-white font-bold border-emerald-600 shadow-sm shadow-emerald-500/20';
+            toneClass = 'border-emerald-700 bg-emerald-600 font-extrabold text-white';
           }
 
           if (isCurrent) {
-            btnClass += ' ring-4 ring-brand-400/40 border-brand-600 scale-105 transition-transform';
+            toneClass += ' ring-2 ring-slate-950 ring-offset-2';
           }
 
           return (
             <button
               key={q.id}
+              type="button"
+              aria-label={`Soal nomor ${idx + 1}${
+                isDoubt ? ', ditandai ragu-ragu' : hasAnswer ? `, dijawab ${answer?.selectedOptionId}` : ', belum dijawab'
+              }`}
+              aria-current={isCurrent ? 'step' : undefined}
               onClick={() => {
                 onSelectIndex(idx);
-                if (onClose && window.innerWidth < 768) {
-                  onClose();
-                }
+                onClose?.();
               }}
-              className={`h-11 rounded-2xl flex flex-col items-center justify-center text-sm font-semibold transition-all relative ${btnClass}`}
+              className={`flex min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-xl border text-xs font-bold transition ${toneClass}`}
             >
               <span>{idx + 1}</span>
               {hasAnswer && (
-                <span className="text-[10px] uppercase opacity-90 leading-none -mt-0.5">
-                  {answer.selectedOptionId}
+                <span className="text-[9px] uppercase leading-none opacity-90">
+                  {answer?.selectedOptionId}
                 </span>
               )}
             </button>

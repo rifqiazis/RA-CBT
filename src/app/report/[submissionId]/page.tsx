@@ -1,42 +1,40 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
+  ArrowLeft,
   Award,
-  Sparkles,
-  CheckCircle2,
-  AlertCircle,
-  TrendingUp,
-  Clock,
-  ShieldCheck,
+  BookOpen,
   ChevronDown,
   ChevronUp,
-  BookOpen,
-  ArrowLeft,
+  Clock,
   Lock,
-  Share2,
-  Download,
+  ShieldCheck,
+  Sparkles,
+  TrendingUp,
 } from 'lucide-react';
-
-import { Exam, StudentSubmission } from '@/lib/types';
+import type { Exam, StudentSubmission } from '@/lib/types';
 import { INITIAL_EXAMS, INITIAL_SUBMISSIONS } from '@/lib/store';
 import { generateStudentMotivation } from '@/lib/motivation';
 import { KaTeXRenderer } from '@/components/KaTeXRenderer';
+import { QuestionAssetRenderer } from '@/components/QuestionAssetRenderer';
 import { TopicBreakdown } from '@/components/TopicBreakdown';
+import { StatusBadge } from '@/components/ui';
 
 export default function StudentSmartReportPage() {
   const params = useParams();
   const router = useRouter();
-  const submissionId = params?.submissionId as string;
+  const submissionId = String(params?.submissionId ?? '');
 
   const [exam, setExam] = useState<Exam>(INITIAL_EXAMS[0]);
   const [submission, setSubmission] = useState<StudentSubmission | null>(null);
-  const [activeTab, setActiveTab] = useState<'ringkasan' | 'pembahasan'>('ringkasan');
+  const [activeTab, setActiveTab] = useState<'ringkasan' | 'pembahasan'>(
+    'ringkasan'
+  );
   const [expandedQuestion, setExpandedQuestion] = useState<string | null>(null);
 
   useEffect(() => {
-    // 1. Try to fetch from local storage submissions
     const localAll = localStorage.getItem('cbt_all_submissions');
     let foundSub: StudentSubmission | undefined;
 
@@ -44,17 +42,17 @@ export default function StudentSmartReportPage() {
       try {
         const subs: StudentSubmission[] = JSON.parse(localAll);
         foundSub = subs.find((s) => s.id === submissionId);
-      } catch (e) {}
+      } catch {}
     }
 
     if (!foundSub) {
-      // Fallback to initial mock submissions
-      foundSub = INITIAL_SUBMISSIONS.find((s) => s.id === submissionId) || INITIAL_SUBMISSIONS[0];
+      foundSub =
+        INITIAL_SUBMISSIONS.find((s) => s.id === submissionId) ||
+        INITIAL_SUBMISSIONS[0];
     }
 
     setSubmission(foundSub);
 
-    // Find matching exam package
     if (foundSub) {
       const savedPackages = localStorage.getItem('cbt_all_exam_packages');
       if (savedPackages) {
@@ -62,57 +60,62 @@ export default function StudentSmartReportPage() {
           const pkgs: Exam[] = JSON.parse(savedPackages);
           const found = pkgs.find((e) => e.id === foundSub?.examId);
           if (found) setExam(found);
-        } catch (e) {}
+        } catch {}
       }
     }
   }, [submissionId]);
 
+  const handleExit = () => {
+    const raw =
+      typeof window !== 'undefined'
+        ? localStorage.getItem('cbt_auth_session')
+        : null;
+    if (raw && (raw.includes('"role":"guru"') || raw.includes('"role":"school_admin"') || raw.includes('"role":"admin"'))) {
+      router.push('/teacher');
+    } else {
+      router.push('/student');
+    }
+  };
+
   if (!submission) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <div className="bg-white p-8 rounded-3xl shadow-xl text-center">
-          <div className="animate-spin w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full mx-auto mb-3" />
-          <p className="font-bold text-slate-700">Memuat Hasil Penilaian...</p>
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+        <div className="rounded-2xl border border-slate-200 bg-white px-6 py-5 text-xs font-bold text-slate-600 shadow-sm">
+          Memuat Rapor Pintar...
         </div>
       </div>
     );
   }
 
-  // Gatekeeper: Is report released by teacher?
   if (!exam.settings.releaseReport) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-        <div className="bg-white rounded-3xl p-8 max-w-lg w-full text-center shadow-xl border border-slate-200 space-y-4">
-          <div className="w-16 h-16 bg-amber-100 text-amber-700 rounded-2xl flex items-center justify-center mx-auto">
-            <Lock className="w-8 h-8" />
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+        <main className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-7 text-center shadow-sm sm:p-9">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+            <Lock className="h-7 w-7" />
           </div>
-          <h2 className="text-2xl font-black text-slate-800">
+          <h1 className="mt-4 text-xl font-black text-slate-950 sm:text-2xl">
             Hasil Ujian Sedang Diverifikasi
-          </h2>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Terima kasih telah menyelesaikan ujian, <b>{submission.studentName}</b>! Lembar jawabanmu telah tersimpan aman di server RA-CBT. Bapak/Ibu guru sedang meninjau dan akan merilis nilai segera setelah sesi ujian selesai.
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
+            Terima kasih, <strong>{submission.studentName}</strong>. Lembar jawaban Anda telah
+            tersimpan dan dinilai di server RA-CBT. Guru pengampu akan merilis Rapor Pintar setelah
+            seluruh sesi kelas selesai.
           </p>
-          <div className="pt-2">
+          <div className="mt-6">
             <button
-              onClick={() => {
-                const session = typeof window !== 'undefined' ? localStorage.getItem('cbt_auth_session') : null;
-                if (session && session.includes('"role":"guru"')) {
-                  router.push('/teacher');
-                } else {
-                  router.push('/student');
-                }
-              }}
-              className="px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-xs font-bold transition"
+              type="button"
+              onClick={handleExit}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-slate-950 px-5 py-3 text-xs font-bold text-white transition hover:bg-slate-800"
             >
               Kembali ke Menu Utama
             </button>
           </div>
-        </div>
+        </main>
       </div>
     );
   }
 
-  // Generate Personalized Pedagogical Motivational Feedback
   const motivation = generateStudentMotivation(
     submission.studentName,
     submission.scorePercentage,
@@ -122,221 +125,207 @@ export default function StudentSmartReportPage() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-100 p-4 sm:p-6 md:p-10">
-      <div className="max-w-5xl mx-auto space-y-6">
-        {/* Top Header Navigation */}
-        <div className="flex items-center justify-between">
+    <div className="min-h-screen bg-slate-50 p-4 text-slate-900 sm:p-8">
+      <div className="mx-auto max-w-5xl space-y-6">
+        {/* Top Bar */}
+        <header className="flex flex-wrap items-center justify-between gap-3">
           <button
-            onClick={() => {
-              const session = typeof window !== 'undefined' ? localStorage.getItem('cbt_auth_session') : null;
-              if (session && session.includes('"role":"guru"')) {
-                router.push('/teacher');
-              } else {
-                router.push('/student');
-              }
-            }}
-            className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-2xl text-xs font-bold border border-slate-200 shadow-sm flex items-center gap-1.5 transition"
+            type="button"
+            onClick={handleExit}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-100"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Selesai & Keluar</span>
+            <ArrowLeft className="h-4 w-4" />
+            <span>Kembali</span>
           </button>
 
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold px-3 py-1.5 bg-emerald-100 text-emerald-800 rounded-full border border-emerald-200 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              Hasil Penilaian Asesmen RA-CBT
-            </span>
-          </div>
-        </div>
+          <StatusBadge
+            label={
+              submission.submissionSource === 'offline_synced'
+                ? 'Rapor Pintar · Offline Synced'
+                : 'Rapor Pintar · Server Verified'
+            }
+            tone="success"
+            dot
+          />
+        </header>
 
         {/* Hero Score Card */}
-        <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-brand-950 text-white rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
-          <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-            {/* Student Info & Exam Title */}
-            <div className="md:col-span-7 space-y-3">
-              <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 backdrop-blur-md rounded-full text-xs font-semibold text-brand-200 border border-white/10">
-                <BookOpen className="w-3.5 h-3.5" />
-                {exam.title}
+        <section className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 p-6 text-white shadow-lg sm:p-8">
+          <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12">
+            <div className="space-y-3 md:col-span-7">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-sky-200">
+                <BookOpen className="h-3.5 w-3.5" />
+                <span className="truncate">{exam.title}</span>
               </div>
 
-              <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
+              <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
                 {submission.studentName}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-300">
-                {submission.studentId} • {submission.studentClass} • Selesai:{' '}
-                {new Date(submission.submittedAt).toLocaleTimeString('id-ID', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+              </h1>
+              <p className="text-xs text-slate-300 sm:text-sm">
+                NISN {submission.studentId} · Kelas {submission.studentClass} · Dikumpulkan{' '}
+                {new Date(submission.submittedAt).toLocaleString('id-ID')}
               </p>
 
-              {/* Badges Bar */}
-              <div className="flex flex-wrap gap-2 pt-2">
-                <div className="flex items-center gap-1.5 px-3 py-1 bg-white/10 rounded-xl text-xs text-slate-200 font-medium">
-                  <Clock className="w-3.5 h-3.5 text-brand-300" />
-                  <span>Durasi: {Math.round(submission.durationSpentSeconds / 60)} Menit</span>
-                </div>
-                <div className="flex items-center gap-1.5 px-3 py-1 bg-emerald-500/20 border border-emerald-400/30 rounded-xl text-xs text-emerald-300 font-medium">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>
-                    {submission.violationCount === 0
-                      ? '100% Integritas Terjaga'
-                      : `${submission.violationCount} Catatan Peringatan`}
-                  </span>
-                </div>
+              <div className="flex flex-wrap gap-2 pt-1 text-xs">
+                <span className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 font-medium text-slate-200">
+                  <Clock className="h-3.5 w-3.5 text-sky-300" />
+                  Durasi {Math.max(1, Math.round(submission.durationSpentSeconds / 60))} Menit
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-1.5 font-medium text-emerald-300">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  {submission.violationCount === 0
+                    ? 'Integritas Terjaga (0 Pelanggaran)'
+                    : `${submission.violationCount} Catatan Peringatan`}
+                </span>
               </div>
             </div>
 
-            {/* Score Ring / Pill */}
-            <div className="md:col-span-5 flex flex-col items-center md:items-end justify-center">
-              <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-3xl p-6 text-center w-full max-w-xs shadow-inner space-y-2">
-                <div className="text-xs uppercase tracking-widest text-slate-300 font-bold">
-                  Nilai Akhir
-                </div>
-                <div className="text-5xl font-black tracking-tight text-white flex items-center justify-center gap-1">
-                  <span>{submission.scorePercentage}</span>
-                  <span className="text-xl text-slate-400 font-bold">/100</span>
-                </div>
-                <div className="pt-1">
+            <div className="flex justify-center md:col-span-5 md:justify-end">
+              <div className="w-full max-w-xs rounded-2xl border border-white/15 bg-white/5 p-5 text-center">
+                <p className="text-[11px] font-extrabold uppercase tracking-widest text-slate-300">
+                  Nilai Akhir Server
+                </p>
+                <p className="mt-2 text-5xl font-black tracking-tight text-white">
+                  {submission.scorePercentage}
+                  <span className="text-xl font-bold text-slate-400">/100</span>
+                </p>
+                <div className="mt-3">
                   <span
-                    className={`inline-block px-4 py-1 rounded-full text-xs font-black uppercase tracking-wider ${
+                    className={`inline-block rounded-full px-3.5 py-1 text-xs font-black uppercase tracking-wider ${
                       submission.isPassed
-                        ? 'bg-emerald-400 text-emerald-950 shadow-md shadow-emerald-400/20'
-                        : 'bg-rose-400 text-rose-950 shadow-md shadow-rose-400/20'
+                        ? 'bg-emerald-400 text-emerald-950'
+                        : 'bg-rose-400 text-rose-950'
                     }`}
                   >
                     {submission.isPassed
-                      ? `Lulus KKM (${exam.passingScore})`
-                      : `Perlu Remedial (< ${exam.passingScore})`}
+                      ? `Tuntas KKM (${exam.passingScore})`
+                      : `Remedial (< ${exam.passingScore})`}
                   </span>
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Motivational Feedback & Pedagogical Review */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-md space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+        {/* Motivational Feedback */}
+        <section className="space-y-4 rounded-3xl border border-slate-200/90 bg-white p-5 shadow-sm sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
-              <div className="p-2 bg-brand-100 text-brand-700 rounded-xl">
-                <Sparkles className="w-5 h-5" />
-              </div>
-              <h3 className="font-extrabold text-slate-800 text-base">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
                 {motivation.title}
-              </h3>
+              </h2>
             </div>
-            <span
-              className={`text-xs font-bold px-3 py-1 rounded-full border ${motivation.badgeColor}`}
-            >
+            <span className={`rounded-full border px-3 py-1 text-xs font-bold ${motivation.badgeColor}`}>
               {motivation.badge}
             </span>
           </div>
 
-          <p className="text-sm text-slate-700 leading-relaxed">
+          <p className="text-xs leading-relaxed text-slate-700 sm:text-sm">
             {motivation.message}
           </p>
 
-          <div className="p-4 bg-brand-50/70 rounded-2xl border border-brand-100 text-xs text-brand-900 space-y-1">
-            <p className="font-bold flex items-center gap-1.5 text-brand-800">
-              <TrendingUp className="w-4 h-4" />
-              Rekomendasi Langkah Belajar:
+          <div className="rounded-2xl border border-sky-100 bg-sky-50/70 p-4 text-xs text-sky-950">
+            <p className="flex items-center gap-1.5 font-extrabold text-sky-900">
+              <TrendingUp className="h-4 w-4" />
+              <span>Rekomendasi Langkah Belajar:</span>
             </p>
-            <p className="leading-relaxed text-brand-800/90">{motivation.actionPlan}</p>
+            <p className="mt-1 leading-relaxed text-sky-900/90">{motivation.actionPlan}</p>
           </div>
-        </div>
+        </section>
 
-        {/* Tabs: Topic Breakdown vs Detailed Discussion */}
-        <div className="flex items-center gap-3 border-b border-slate-200 pb-2">
+        {/* Tabs */}
+        <div className="flex flex-wrap gap-2">
           <button
+            type="button"
             onClick={() => setActiveTab('ringkasan')}
-            className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 ${
+            className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
               activeTab === 'ringkasan'
-                ? 'bg-slate-900 text-white shadow-md'
-                : 'bg-white hover:bg-slate-50 text-slate-600 border border-slate-200'
+                ? 'bg-slate-950 text-white shadow-sm'
+                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
             }`}
           >
-            <Award className="w-4 h-4" />
-            <span>Penguasaan Materi (Topic Breakdown)</span>
+            <Award className="h-4 w-4" />
+            <span>Capaian per Topik</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('pembahasan')}
-            className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 ${
+            className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
               activeTab === 'pembahasan'
-                ? 'bg-slate-900 text-white shadow-md'
-                : 'bg-white hover:bg-slate-50 text-slate-600 border border-slate-200'
+                ? 'bg-slate-950 text-white shadow-sm'
+                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
             }`}
           >
-            <BookOpen className="w-4 h-4" />
-            <span>Tinjau Kesalahan & Pembahasan</span>
+            <BookOpen className="h-4 w-4" />
+            <span>Tinjau Pembahasan</span>
           </button>
         </div>
 
-        {/* Tab 1: Topic Breakdown (Focused Full Width View) */}
-        {activeTab === 'ringkasan' && (
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-md space-y-4">
+        {activeTab === 'ringkasan' ? (
+          <section className="space-y-4 rounded-3xl border border-slate-200/90 bg-white p-5 shadow-sm sm:p-7">
             <div>
-              <h4 className="font-bold text-slate-800 text-base">
-                Capaian Kompetensi Berdasarkan Materi (Topic Breakdown)
-              </h4>
+              <h3 className="text-base font-black text-slate-950">
+                Penguasaan Kompetensi Dasar (Topic Breakdown)
+              </h3>
               <p className="text-xs text-slate-500">
-                Rincian persentase penguasaan Anda pada masing-masing topik soal yang diujikan
+                Persentase ketuntasan belajar pada setiap topik soal yang diujikan.
+              </p>
+            </div>
+            <TopicBreakdown topicScores={submission.topicScores} />
+          </section>
+        ) : (
+          <section className="space-y-5 rounded-3xl border border-slate-200/90 bg-white p-5 shadow-sm sm:p-7">
+            <div>
+              <h3 className="text-base font-black text-slate-950">
+                Tinjauan Jawaban &amp; Langkah Pembahasan
+              </h3>
+              <p className="text-xs text-slate-500">
+                Evaluasi konsep pada masing-masing butir soal.
               </p>
             </div>
 
-            <TopicBreakdown topicScores={submission.topicScores} />
-          </div>
-        )}
-
-        {/* Tab 2: Controlled Discussion / Review */}
-        {activeTab === 'pembahasan' && (
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-md space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div>
-                <h4 className="font-bold text-slate-800 text-base">
-                  Pembahasan Soal & Tinjau Jawaban
-                </h4>
-                <p className="text-xs text-slate-500">
-                  Pelajari konsep dan langkah penyelesaian untuk setiap butir soal
-                </p>
-              </div>
-            </div>
-
             {!exam.settings.showDiscussion ? (
-              <div className="p-8 bg-slate-50 rounded-2xl text-center space-y-3 border border-slate-200">
-                <Lock className="w-8 h-8 text-slate-400 mx-auto" />
-                <h5 className="font-bold text-slate-700">Pembahasan Sedang Dikunci oleh Guru</h5>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  Untuk menjaga kerahasiaan soal antar sesi kelas, kunci jawaban dan pembahasan lengkap akan dibuka serentak oleh guru.
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center">
+                <Lock className="mx-auto h-7 w-7 text-slate-400" />
+                <p className="mt-3 text-sm font-extrabold text-slate-800">
+                  Pembahasan Sedang Dikunci oleh Guru
+                </p>
+                <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
+                  Demi menjaga kerahasiaan soal antar sesi kelas, pembahasan baru dibuka serentak
+                  setelah diizinkan oleh guru.
                 </p>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 {exam.questions.map((q, idx) => {
                   const studentAns = submission.answers[q.id];
-                  const isCorrect = studentAns?.selectedOptionId === q.correctOptionId;
+                  const isCorrect =
+                    studentAns?.selectedOptionId === q.correctOptionId;
                   const isExpanded = expandedQuestion === q.id || !isCorrect;
 
                   return (
-                    <div
+                    <article
                       key={q.id}
-                      className={`rounded-2xl border transition-all ${
+                      className={`rounded-2xl border ${
                         isCorrect
-                          ? 'border-slate-200 bg-slate-50/50'
+                          ? 'border-slate-200 bg-slate-50/40'
                           : 'border-rose-200 bg-rose-50/30'
                       }`}
                     >
-                      {/* Accordion Bar */}
                       <button
+                        type="button"
                         onClick={() =>
                           setExpandedQuestion(isExpanded ? null : q.id)
                         }
-                        className="w-full p-4 flex items-center justify-between text-left gap-3"
+                        className="flex min-h-[52px] w-full items-center justify-between gap-3 p-4 text-left"
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
                           <span
-                            className={`w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs ${
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-black ${
                               isCorrect
                                 ? 'bg-emerald-100 text-emerald-800'
                                 : 'bg-rose-100 text-rose-800'
@@ -344,74 +333,69 @@ export default function StudentSmartReportPage() {
                           >
                             {idx + 1}
                           </span>
-                          <div>
-                            <span className="text-xs font-bold text-slate-800">
-                              {q.topic} • Bobot: {q.weight} Poin
-                            </span>
-                            <div className="text-xs text-slate-600 truncate max-w-md">
-                              {q.prompt.slice(0, 60)}...
-                            </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-slate-900">
+                              {q.topic} · {q.weight} Poin
+                            </p>
+                            <p className="truncate text-xs text-slate-500">
+                              {q.prompt}
+                            </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-3">
-                          <span
-                            className={`text-xs font-bold px-2.5 py-1 rounded-full border ${
-                              isCorrect
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : 'bg-rose-50 text-rose-700 border-rose-200'
-                            }`}
-                          >
-                            {isCorrect ? 'Jawaban Benar' : 'Jawaban Salah'}
-                          </span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <StatusBadge
+                            label={isCorrect ? 'Benar' : 'Perlu Evaluasi'}
+                            tone={isCorrect ? 'success' : 'danger'}
+                          />
                           {isExpanded ? (
-                            <ChevronUp className="w-4 h-4 text-slate-400" />
+                            <ChevronUp className="h-4 w-4 text-slate-400" />
                           ) : (
-                            <ChevronDown className="w-4 h-4 text-slate-400" />
+                            <ChevronDown className="h-4 w-4 text-slate-400" />
                           )}
                         </div>
                       </button>
 
-                      {/* Expanded Details */}
                       {isExpanded && (
-                        <div className="p-4 pt-0 border-t border-slate-100/80 space-y-4 mt-2">
-                          <div className="p-3 bg-white rounded-xl border border-slate-200 text-sm font-medium text-slate-800">
+                        <div className="space-y-4 border-t border-slate-200/70 p-4">
+                          <QuestionAssetRenderer
+                            assets={q.assets}
+                            legacyImageUrl={q.imageUrl}
+                          />
+                          <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs font-medium text-slate-900 sm:text-sm">
                             <KaTeXRenderer content={q.prompt} />
                           </div>
 
-                          {/* Options */}
                           <div className="space-y-2">
                             {q.options.map((opt) => {
-                              const isStudentPick =
+                              const isPick =
                                 studentAns?.selectedOptionId === opt.id;
                               const isKey = opt.id === q.correctOptionId;
-
-                              let optStyle = 'border-slate-200 bg-white text-slate-700';
+                              let cls = 'border-slate-200 bg-white text-slate-700';
                               if (isKey) {
-                                optStyle = 'border-emerald-500 bg-emerald-50 text-emerald-900 font-bold';
-                              } else if (isStudentPick && !isCorrect) {
-                                optStyle = 'border-rose-500 bg-rose-50 text-rose-900 font-semibold';
+                                cls = 'border-emerald-500 bg-emerald-50 font-bold text-emerald-950';
+                              } else if (isPick && !isCorrect) {
+                                cls = 'border-rose-500 bg-rose-50 font-semibold text-rose-950';
                               }
 
                               return (
                                 <div
                                   key={opt.id}
-                                  className={`p-3 rounded-xl border text-xs flex items-center justify-between ${optStyle}`}
+                                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs ${cls}`}
                                 >
                                   <div className="flex items-center gap-2">
-                                    <span className="font-bold">{opt.id}.</span>
+                                    <span className="font-black">{opt.id}.</span>
                                     <KaTeXRenderer content={opt.text} />
                                   </div>
-
-                                  <div className="flex items-center gap-2">
-                                    {isStudentPick && (
-                                      <span className="px-2 py-0.5 rounded bg-slate-900 text-white font-bold text-[10px]">
-                                        PILIHANMU
+                                  <div className="flex gap-1.5">
+                                    {isPick && (
+                                      <span className="rounded bg-slate-950 px-2 py-0.5 text-[10px] font-bold text-white">
+                                        Pilihanmu
                                       </span>
                                     )}
                                     {isKey && (
-                                      <span className="px-2 py-0.5 rounded bg-emerald-600 text-white font-bold text-[10px]">
-                                        KUNCI
+                                      <span className="rounded bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                                        Kunci
                                       </span>
                                     )}
                                   </div>
@@ -420,24 +404,22 @@ export default function StudentSmartReportPage() {
                             })}
                           </div>
 
-                          {/* Explanation Box */}
-                          <div className="p-4 bg-brand-50/80 rounded-2xl border border-brand-200 text-xs space-y-1.5">
-                            <div className="font-bold text-brand-900 flex items-center gap-1.5">
-                              <BookOpen className="w-4 h-4 text-brand-700" />
-                              <span>Langkah Pembahasan:</span>
-                            </div>
-                            <div className="text-slate-800 text-xs">
+                          <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 text-xs">
+                            <p className="font-extrabold text-sky-950">
+                              Langkah Penyelesaian:
+                            </p>
+                            <div className="mt-1 text-slate-800">
                               <KaTeXRenderer content={q.explanation} />
                             </div>
                           </div>
                         </div>
                       )}
-                    </div>
+                    </article>
                   );
                 })}
               </div>
             )}
-          </div>
+          </section>
         )}
       </div>
     </div>

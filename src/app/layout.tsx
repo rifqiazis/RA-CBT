@@ -1,10 +1,24 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import '../styles/globals.css';
+import { PwaRegistrar } from '@/components/PwaRegistrar';
 
 export const metadata: Metadata = {
-  title: 'RA-CBT - Platform Ujian Sekolah Modern & Analisis Evaluasi',
+  title: 'RA-CBT School — School Assessment & Evaluation Platform',
   description:
-    'Sistem Computer-Based Test RA-CBT modern untuk sekolah tingkat menengah dengan keamanan anti-cheat, evaluasi psikometrik butir soal, impor soal PDF, dan Rapor Pintar siswa.',
+    'Platform asesmen dan evaluasi sekolah multi-tenant SMP, SMA, dan SMK dengan mode ujian offline PWA, konsol proktor, evaluasi psikometrik butir soal, dan Rapor Pintar.',
+  applicationName: 'RA-CBT School',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'RA-CBT School',
+  },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#020617',
 };
 
 export default function RootLayout({
@@ -22,7 +36,8 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="antialiased min-h-screen bg-slate-50 text-slate-900 font-sans selection:bg-brand-100 selection:text-brand-900">
+      <body className="min-h-screen bg-slate-50 font-sans text-slate-900 antialiased selection:bg-sky-100 selection:text-sky-950">
+        <PwaRegistrar />
         {children}
       </body>
     </html>

@@ -35,14 +35,16 @@ export function shuffleArraySeeded<T>(array: T[], seed: string): T[] {
 /**
  * Shuffles exam questions and their options based on student ID
  */
-export function getShuffledExamForStudent(
-  questions: Question[],
+export function getShuffledExamForStudent<
+  T extends { id: string; number: number; options: QuestionOption[] } = Question,
+>(
+  questions: T[],
   studentId: string,
   examId: string,
   shuffleQuestions: boolean,
   shuffleOptions: boolean
 ): {
-  shuffledQuestions: Question[];
+  shuffledQuestions: T[];
   questionOrderMap: string[];
   optionOrderMaps: Record<string, string[]>;
 } {
@@ -109,6 +111,20 @@ export async function exitFullscreen(): Promise<void> {
   } catch (err) {
     console.warn('Exit fullscreen error:', err);
   }
+}
+
+export function isFullscreenSupported(): boolean {
+  if (typeof document === 'undefined') return false;
+  const doc = document as Document & {
+    webkitFullscreenEnabled?: boolean;
+  };
+  const el = document.documentElement as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void>;
+  };
+  return Boolean(
+    (document.fullscreenEnabled && typeof el.requestFullscreen === 'function') ||
+      (doc.webkitFullscreenEnabled && typeof el.webkitRequestFullscreen === 'function')
+  );
 }
 
 /**
